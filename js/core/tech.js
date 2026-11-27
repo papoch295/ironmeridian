@@ -63,7 +63,7 @@ const Tech = {
       const R = pr.res;
       if (!R) return;
       if (!pr.o || !pr.b.lab) { pr.res = null; return; }
-      if (Sim.inFallout(Geo.provinces[pid])) return;
+      if (Sim.inFallout(Geo.provinces[pid]) || pr.sab > S.t) return;
       R.t += dt * Game.eK(pr.o, 'build') * Events.modK(pr.o, 'prod');
       if (R.t < R.total) return;
       pr.res = null;

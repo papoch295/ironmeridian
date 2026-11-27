@@ -40,7 +40,7 @@ const SaveDB = {
 };
 
 const Saves = {
-  VERSION: 11,    // save format; older saves are migrated in migrate()
+  VERSION: 12,    // save format; older saves are migrated in migrate()
   AUTO_KEEP: 3,     // rotating autosaves
   index: [],        // [{ id, name, auto, when, country, eBloc, t, diff, prov }], newest first
   useDB: true,
@@ -143,6 +143,7 @@ const Saves = {
     if (!S) return 'loadOld';
     Game.state = S;
     Game.rebuild();
+    if (!S.dip) S.dip = Diplomacy.fresh(S); // format 11 → 12: diplomacy (needs the rebuilt alliances)
     S.paused = true;
     return true;
   },
@@ -154,7 +155,7 @@ const Saves = {
     if (!S || !S.prov || !S.side) return null;
     // Format 1 → 2: radar, air defense, research, batch queue, nukes, fallout, armies as plain lists.
     for (const pr of S.prov) {
-      for (const b of ['radar', 'aad', 'lab']) pr.b[b] = pr.b[b] || 0;
+      for (const b of ['radar', 'aad', 'lab', 'intel']) pr.b[b] = pr.b[b] || 0;
       for (const q of pr.q) q.n = q.n || 1;
     }
     for (const sd in S.side) S.side[sd].nukes = S.side[sd].nukes || 0;

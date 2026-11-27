@@ -34,7 +34,8 @@ Dieses Projekt ist ausschließlich das Spiel **IRON MERIDIAN – Globaler Konfli
   - Simulation (Kampf, Sicht, Eroberung): `js/core/sim.js`; KI: `js/core/ai.js`; Kampfgruppen-Taktik für KI und
     Spieler-Armeen (Phasen, Rückzug, Rollen): `js/core/tactics.js`. Ereignisse (#49): `js/core/events.js`; Missionen (#48): `js/core/missions.js`;
     Besatzung (#45): `js/core/occupation.js`; Technologie (#43): `js/core/tech.js`; Nachschub (#46): `js/core/supply.js`;
-    Generäle und Automatik (#53): `js/core/generals.js` (Werte jeweils als Konstante in `units.js`);
+    Generäle und Automatik (#53): `js/core/generals.js`; Diplomatie und Spionage (#54/#16): `js/core/diplomacy.js`
+    (Werte jeweils als Konstante in `units.js`);
     Kriegsmüdigkeit/Veteranen: `WEARY`/`VET` in `units.js`, Logik in `game.js`.
   - Darstellung: `js/render/renderer.js`, NATO-Symbole `js/render/symbols.js`. Modelle: Kern, Helfer, Tarnung und Infanterie
     in `js/render/models.js`; Fahrzeuge in `models-land.js` (West) / `models-east-land.js` (Ost), `models-air.js`, `models-sea.js`; die acht Beta-2-Einheiten

@@ -324,6 +324,20 @@ const UI = {
     const G = this.groups();
     for (const k in G) if (G[k].task && units.some((u) => G[k].ids.includes(u.id))) { G[k].task = null; this.groupSig = ''; }
   },
+  // AI offer (#54): peace from an enemy alliance or an alliance request; pauses the game like an event.
+  dipDialog() {
+    const S = Game.state, P = S.dip && S.dip.pend;
+    if (!P || S.over || SelfTest.active || this.evModal) return;
+    const pt = Game.team(S.player), last = P.kind === 'peace' && !Object.keys(S.war).some((w) => w.split('|').includes(pt) && !w.split('|').includes(P.tm));
+    const title = t(P.kind === 'peace' ? 'offPeaceT' : 'offAllyT');
+    const text = P.kind === 'peace' ? t('offPeace', Panels.teamName(P.tm)) + (last ? ' ' + t('offPeaceEnd') : '') : t('offAlly', countryName(Geo.byKey[P.k]));
+    const wasRunning = !S.paused;
+    S.paused = true; this.renderTime(); this.evModal = true; Screens.resumeOnClose = false;
+    Screens.modal(`<h2>${U.esc(title)}</h2><p>${U.esc(text)}</p><div class="ev-opts"><button class="btn ev-opt primary" data-a="yes"><b>${U.esc(t('offYes'))}</b></button><button class="btn ev-opt" data-a="no"><b>${U.esc(t('offNo'))}</b></button></div>`);
+    Sfx.play('alert');
+    const done = (yes) => { Diplomacy.answer(yes); this.evModal = false; Screens.closeModal(); if (wasRunning && Game.state && !Game.state.over) { Game.state.paused = false; this.renderTime(); } this.renderObjectives(); };
+    Screens.bindModal({ yes: () => done(true), no: () => done(false) });
+  },
   // Rank title and name of a general.
   genName(g) { return t('genRank' + g.rk) + ' ' + g.name; },
   // Short status of an army for the army bar and the panel.
@@ -642,7 +656,28 @@ const UI = {
       <div class="stat-line"><span>${U.esc(t('objUnits'))}</span><b>${eu}</b></div>
       <div class="stat-line"><span>${U.esc(t('objYourProv'))}</span><b>${Game.countProv(me)}</b></div>
       <div class="stat-line"><span>${U.esc(t('objYourUnits'))}</span><b>${Game.countUnits(me)}</b></div>
-      <div class="stat-line"><span>${U.esc(t('objAllies'))}</span><b>${allies}</b></div>${this.missionHtml()}${this.ctrHtml()}${this.wearyHtml()}${this.techHtml()}${this.genHtml()}${this.eventsHtml()}${this.escHtml()}`;
+      <div class="stat-line"><span>${U.esc(t('objAllies'))}</span><b>${allies}</b></div>${this.missionHtml()}${this.ctrHtml()}${this.dipHtml()}${this.wearyHtml()}${this.techHtml()}${this.genHtml()}${this.eventsHtml()}${this.escHtml()}`;
+  },
+
+  // Diplomacy in the objectives window: peace chances against every enemy alliance, truces, stolen attack plans.
+  dipHtml() {
+    const S = Game.state, D = S.dip;
+    if (!D) return '';
+    const pt = Game.team(S.player), rows = [];
+    for (const w in S.war) {
+      const [a, b] = w.split('|'), tm = a === pt ? b : b === pt ? a : null;
+      if (!tm) continue;
+      const why = Diplomacy.canPeace(tm), sc = why ? null : Diplomacy.peaceScore(tm);
+      rows.push(`<div class="stat-line"><span>☮ ${U.esc(Panels.teamName(tm))}</span><b class="small ${!why && sc >= DIPLO.accept ? '' : 'muted'}">${U.esc(why ? t(why) : t(sc >= DIPLO.accept ? 'dipChance_good' : 'dipChance_bad'))}</b></div>`);
+    }
+    for (const w in D.truce) if (D.truce[w] > S.t && w.split('|').includes(pt)) { const tm = w.split('|').find((x) => x !== pt); rows.push(`<div class="stat-line"><span>${U.esc(t('objTruce', Panels.teamName(tm), Math.ceil((D.truce[w] - S.t) / 60)))}</span></div>`); }
+    for (const k in D.intel) {
+      const P = Spy.plan(k);
+      if (!P) continue;
+      const nm = countryName(Geo.byKey[k]);
+      rows.push(`<div class="stat-line"><span>${U.esc(P.ph === 'wait' ? t('objPlanWait', nm, Math.ceil(P.t / 60)) : P.pid != null ? t('objPlan', nm, provName(Geo.provinces[P.pid])) : t('objPlanNone', nm))}</span></div>`);
+    }
+    return rows.length ? `<h3 class="obj-sub">${U.esc(t('objDip'))}</h3>` + rows.join('') : '';
   },
 
   // Generals in the objectives window: the player's and those of the enemies at war.
@@ -921,6 +956,26 @@ const UI = {
       else if (Game.allied(home, me())) this.log(t('evUprisingFoe', countryName(Geo.byKey[side]), pName(pid)), 'good', p.x, p.y);
       if (Render.selProv === pid) Panels.show();
     });
+    // Diplomacy (#54) and espionage (#16).
+    const tn = (tm) => Panels.teamName(tm), cn = (k) => countryName(Geo.byKey[k]);
+    Game.on('peace', ({ a, b }) => {
+      const pt = Game.team(me());
+      if (a === pt || b === pt) { const m = t('evPeace', tn(a === pt ? b : a)); this.toast(m, 'good'); this.log(m, 'good'); Sfx.play('capture'); }
+      else this.log(t('evPeaceAi', tn(a), tn(b)), 'info');
+      this.renderObjectives(); Panels.show();
+    });
+    Game.on('dipRefused', ({ kind, tm, k }) => { const m = kind === 'peace' ? t('evPeaceNo', tn(tm)) : t('evAllyNo', cn(k)); this.toast(m, 'bad'); this.log(m, 'bad'); });
+    Game.on('dipJoined', ({ k }) => { const m = t('evJoined', cn(k)); this.toast(m, 'good'); this.log(m, 'good'); this.renderObjectives(); });
+    Game.on('dipAid', ({ k }) => this.log(t('evAid', cn(k)), 'good'));
+    Game.on('dipDeclined', () => this.log(t('evDeclined'), 'info'));
+    Game.on('dipOffer', () => this.dipDialog());
+    Game.on('spyDone', ({ k, kind, ok, pid }) => {
+      if (!ok) { const m = t('evSpyFail', cn(k)); this.toast(m, 'bad'); this.log(m, 'bad'); return; }
+      const p = pid != null ? Geo.provinces[pid] : null, m = t('evSpyOk_' + kind, cn(k), p ? pName(pid) : '');
+      this.toast(m, 'good'); this.log(m, 'good', p ? p.x : undefined, p ? p.y : undefined);
+      if (kind === 'plans') { const P = Spy.plan(k); if (P && P.pid != null) Render.ping(Geo.provinces[P.pid].x, Geo.provinces[P.pid].y, 'attack'); }
+      this.renderObjectives();
+    });
     // Generals (#53): appointment, promotion, loss and automatic orders of the player's armies; enemy promotions quietly.
     Game.on('genAppointed', ({ g, k }) => { this.log(t('evGenNew', this.genName(g), k), 'good'); this.groupSig = ''; });
     Game.on('genPromoted', ({ g }) => {
@@ -999,7 +1054,7 @@ const UI = {
     Game.on('over', (r) => {
       if (SelfTest.active) return;
       const S = Game.state;
-      Sfx.play(r === 'win' ? 'victory' : 'defeat'); Saves.autosave();
+      Sfx.play(r !== 'lose' ? 'victory' : 'defeat'); Saves.autosave();
       setTimeout(() => { if (Game.state === S) Screens.endScreen(r); }, 600);
     });
   },

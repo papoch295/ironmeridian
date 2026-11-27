@@ -229,7 +229,7 @@ Kandidaten, die erst neue Systeme brauchen (Minen, Flüsse, Gelände) oder Prio 
 | ~~**Drohnenfabrik**~~ | entfällt: Drohnen kommen vom Flugplatz (Entscheidung 4. Nov., siehe 3.1) | – |
 | **Raffinerie / Kraftwerk** | mehr Öl bzw. Industrie, lohnende Angriffsziele | P2 |
 | **Lazarett** | heilt Infanterie, weniger Verluste | P2 |
-| **Geheimdienstzentrale** | Spionage, Sabotage, Vorwarnung (siehe 16) | P2 |
+| ✔ **Geheimdienstzentrale** | Spionage, Sabotage, Vorwarnung (siehe 16) – erledigt 27. Nov. (Beta 2) | P2 |
 | **Forschungszentrum ausbauen** | echter Technologiebaum statt nur Atomwaffen (siehe 4) | P1 |
 | **Küstenbatterie, Flughafen (zivil), Propagandaministerium** | Spezialrollen | P3 |
 
@@ -256,7 +256,7 @@ Vorschläge (bitte bei F3 auswählen):
 | 51 | **Gegenoffensiven der KI** in festen Abständen, Spitzen-KI-Einheiten im Endspiel – ✔ 12. Nov. (Beta 2): nach Verlust von Kernprovinzen, mit Reserve und Countdown; ab 30 min Veteranen und schwere Waffen | Druck bleibt bestehen | P1 |
 | 52 | **Siegpunkte / Waffenstillstand:** Partie kann mit Punktesieg enden, statt jede letzte Einheit zu jagen (✔ Beta 1) | kein zähes Aufräumen am Ende | P1 |
 | 53 | **Automatisierung:** Fronten an „Generäle“ (Hilfs-KI) übergeben – ✔ 27. Nov. (Beta 2) | weniger Klickarbeit bei großen Reichen | P2 |
-| 54 | **Diplomatie (einfach):** Bündnisangebote, Frieden, Kriegserklärung, Waffenlieferungen | Politische Ebene | P2 |
+| 54 | **Diplomatie (einfach):** Bündnisangebote, Frieden, Kriegserklärung, Waffenlieferungen – ✔ 27. Nov. (Beta 2) | Politische Ebene | P2 |
 
 ---
 
@@ -452,7 +452,7 @@ Testpartien mit den neuen Einheiten (6 × 120 min, KI gegen KI): stabil; der Kam
 | Regiment-Steuerung – ✔ 6. Nov. auf Branch `beta2-transport` | Mehrere Armeen gemeinsam führen, Zusammenlegen, Soll-Bestand mit Anzeige der Lücken, Auffrischen, Daueraufträge, Unterhalt-Warnung | Notiz 5. Nov., #71, #72 |
 | Taktik ausbauen – ✔ 7. Nov. auf Branch `beta2-transport` | Kommandolimit, teurere schwere Einheiten, KI-Frontabschnitte, echte Umfassung, Flanken- und Rückenbonus, Städte als Verteidigung | #61–#66 |
 | **Spieltiefe** (11.–27. Nov.) – ✔ abgeschlossen | ✔ **Eskalation** (11. Nov.), ✔ **Kriegsmüdigkeit** (#47) und **Veteranen** (#50), ✔ **Ereignisse** (#49), ✔ **Gegenoffensiven** (#51), ✔ **Missionen** (#48) (12. Nov.), ✔ **Besatzung und Widerstand** (#45), ✔ **Technologiebaum** (#43), ✔ **Nachschublinien** (#46) und ✔ **Automatisierung und Generäle** (#53) (27. Nov.) | #43–#51, #53 |
-| Diplomatie & Spionage | Krieg/Frieden/Bündnis, Spionage deckt KI-Angriffsmuster auf, Geheimdienstzentrale | #54, #16, 3.2 |
+| Diplomatie & Spionage – ✔ 27. Nov. | Krieg/Frieden/Bündnis, Spionage deckt KI-Angriffsmuster auf, Geheimdienstzentrale | #54, #16, 3.2 |
 | Optik | Luftfahrzeuge, Schiffe und Infanterie im Referenzstil, Gefechtseffekte, Menüs | #32, #33, #35 |
 | Bedienung | strategische Übersicht (Frontlinien, Armeepfeile), Ereignis-Meldungen, ausführliches Tutorial (Armee-Befehle sind in Beta 1 als #68 enthalten) | #22, #23, #25, #29–#31 |
 | Notiz 5. Nov. – begonnen | **Einheitenmodelle** realistischer, aber im WC4-Stil, nach Referenzbildern. ✔ 10 Modelle (5. Nov.): Bradley, Abrams, Apache, Reaper, Spezialkräfte, T-90M, BMP-3, Ka-52M, Orion, Spetsnaz; die übrigen Einheiten sind offen | aus Notiz 5. Nov., #32 |
@@ -561,6 +561,26 @@ bekommen einen General (Schwer zwei), der die Kampfgruppen ihrer Offensive führ
 vollständig, einmal befördert; Verteidigen ohne Verlust. Gefundene Fehler: KI-Generäle nur in der ersten Partie einer
 Sitzung (Zeitgeber jetzt im Spielstand) und Nachschubreichweite zu klein (siehe oben). Spielstand-Format 11.
 Selbsttest um einen eigenen Block erweitert, ohne Fehler.
+
+**Nachtrag 27. Nov. (Diplomatie und Spionage):** `js/core/diplomacy.js` (`Diplomacy`, `Spy`), Werte in `DIPLO` und `SPY`
+(`units.js`). Entscheidung 27. Nov.: Frieden, Bündnis und Lieferungen mit Beziehungswert, Frieden als Status quo,
+Geheimdienstzentrale mit Aufträgen, die KI macht selbst Angebote. Beziehung je Land zum Spieler (−100…+100; Verbündete
++50, Feinde −60, Neutrale 0), Hilfspaket (1000 Geld) und Rüstungshilfe (800 Industrie) je +8, eigene Kriegserklärung −10 bei
+allen Neutralen, eroberte Provinz −3, gescheiterte Spionage −15; im Frieden Rückkehr Richtung 0 (Verbündete +50).
+Friedensbereitschaft eines Feindbündnisses: 0,25 + Kriegsmüdigkeit × 0,5 + verlorener Anteil der Heimat-Siegpunkte × 1,5 −
+gewonnener Anteil × 1,5 + Beziehung/200 (höchstens bis −60 gezählt); frühestens nach 8 min Krieg, angenommen ab 0,6, die KI
+bietet ab 0,75 selbst an. Frieden: Krieg endet, jeder behält seine Provinzen, Bodentruppen im fremden Gebiet ziehen heim,
+15 min Waffenruhe (keine Eskalation zwischen beiden), +20 Beziehung. Frieden mit dem letzten Gegner beendet die Partie
+(Ergebnis „Frieden“). Neutrale Länder treten ab Beziehung 40 dem Bündnis bei (bieten es ab 65 selbst an, solange der
+Spieler im Krieg ist) und mobilisieren. KI-Bündnisse schließen nach 20 min Frieden, wenn beide im Mittel 60 %
+kriegsmüde sind. Angebote der KI pausieren das Spiel wie Ereignisse. Geheimdienstzentrale (neues Gebäude, 900 Geld +
+400 Industrie, bis Stufe 3): Angriffspläne (600, zeigt 5 min Ziel und Zeitpunkt der nächsten Offensive, Markierung auf
+der Karte), Sabotage (1000, wichtigste Produktion und Forschung des Landes 3 min still), Aufklärung (500, alle Truppen
+3 min sichtbar); Erfolg 65 % + 10 % je Ausbaustufe. Anzeige: Abschnitt „Beziehungen“ im Provinzfenster fremder Länder,
+Tab „Geheimdienst“, Abschnitt „Diplomatie“ im Zielfenster, Endbildschirm „Frieden“. Messung (Deutschland gegen
+Eurasien, Normal, 40 min, untätiger Spieler): die Friedensbereitschaft Eurasiens sinkt von 0 auf −0,25 (sie gewinnt) –
+richtig so; im Weltkrieg (30 min) schloss kein KI-Bündnis Frieden, der Weltkrieg verläuft also nicht im Sand.
+Spielstand-Format 12 (alte Stände bekommen Startbeziehungen). Selbsttest um einen eigenen Block erweitert, ohne Fehler.
 
 ---
 

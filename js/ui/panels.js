@@ -56,7 +56,7 @@ const Panels = {
       render = () => this.unitsHtml(us);
     } else if (Render.selProv !== null) {
       const pid = Render.selProv, pr = S.prov[pid];
-      sig = 'p' + pid + pr.o + pr.lvl + JSON.stringify(pr.b) + pr.q.map((q) => q.key + 'x' + (q.n || 1) + (q.rep ? 'r' : '') + (q.unpaid ? 'w' : '')).join() + JSON.stringify(pr.msl) + this.tab + this.view + this.batch + this.army + Math.round(pr.def) + (pr.cap ? Math.round(pr.cap.p * 20) : '') + (pr.res ? 'r' + pr.res.b : '') + JSON.stringify(Game.state.side[Game.me()].tech) + (pr.occ ? 'o' + Math.round(pr.occ.p * 50) + ':' + Math.round(pr.occ.r / 2) + ':' + Occupy.garrison(pid) : '') +
+      sig = 'p' + pid + pr.o + pr.lvl + JSON.stringify(pr.b) + pr.q.map((q) => q.key + 'x' + (q.n || 1) + (q.rep ? 'r' : '') + (q.unpaid ? 'w' : '')).join() + JSON.stringify(pr.msl) + this.tab + this.view + this.batch + this.army + Math.round(pr.def) + (pr.cap ? Math.round(pr.cap.p * 20) : '') + (pr.res ? 'r' + pr.res.b : '') + (pr.spy ? 's' + pr.spy.kind : '') + this.spyK + (pr.o !== Game.me() ? Math.floor(S.t / 5) : '') + JSON.stringify(Game.state.side[Game.me()].tech) + (pr.occ ? 'o' + Math.round(pr.occ.p * 50) + ':' + Math.round(pr.occ.r / 2) + ':' + Occupy.garrison(pid) : '') +
         ['m', 'i', 'o'].map((k) => Math.floor(Game.state.side[Game.me()][k] / 50)).join() + Game.state.side[Game.me()].nukes + Object.keys(UI.groups()).join() + Sim.inFallout(Geo.provinces[pid]) +
         S.units.filter((u) => u.air && u.air.base === pid && u.air.st === 'ground' && u.s === Game.me()).map((u) => u.cargo.length).join();
       render = () => this.provHtml(pid);
@@ -79,6 +79,7 @@ const Panels = {
     const S = Game.state;
     if (Render.selProv === null) return;
     const pr = S.prov[Render.selProv];
+    this.el().querySelectorAll('[data-spy]').forEach((b) => { if (pr.spy) b.style.width = (pr.spy.t / pr.spy.total * 100).toFixed(1) + '%'; });
     this.el().querySelectorAll('[data-res]').forEach((b) => { if (pr.res) b.style.width = (pr.res.t / pr.res.total * 100).toFixed(1) + '%'; });
     this.el().querySelectorAll('[data-q]').forEach((b) => { const it = pr.q[+b.dataset.q]; if (it) b.style.width = (it.t / it.total * 100).toFixed(1) + '%'; });
   },
@@ -112,6 +113,43 @@ const Panels = {
   },
   tabName(b) { return BUILDING_TABS[b] ? BUILDING_TABS[b][I18N.lang === 'en' ? 1 : 0] : L(BUILDINGS[b]); },
   reason(why, bld, tier) { return why === 'needBuilding' ? t('needBuilding', L(BUILDINGS[bld]), tier) : t(why); },
+
+  // Diplomacy (#54): relation, status and the actions towards the owner of a foreign province.
+  dipHtml(k) {
+    const S = Game.state, me = S.player, pt = Game.team(me), tm = Game.team(k), r = Math.round(Diplomacy.rel(k));
+    const war = Game.hostile(k, me), ally = Game.allied(k, me), tr = S.dip && S.dip.truce[Game.warKey(tm, pt)];
+    const st = war ? t('dipSt_war') : ally ? t('dipSt_ally') : tr > S.t ? t('dipSt_truce', Math.ceil((tr - S.t) / 60)) : t('dipSt_neutral');
+    let h = `<h3>${U.esc(t('dipRel'))}</h3><div class="kv"><span>${U.esc(t('dipRelV'))}</span><div>${r > 0 ? '+' : ''}${r} · ${U.esc(st)}<div class="bar ${r < -30 ? 'bad' : r < 20 ? 'warn' : ''}"><i style="width:${(r + 100) / 2}%"></i></div></div></div><div class="army-row">`;
+    if (war) {
+      const why = Diplomacy.canPeace(tm), sc = why ? null : Diplomacy.peaceScore(tm);
+      h += `<button class="achip ${why ? 'off' : ''}" data-act="dipPeace" data-k="${tm}" title="${U.esc(why ? t(why) : '')}">☮ ${U.esc(t('dipPeace'))}</button><span class="muted small">${U.esc(why ? t(why) : t(sc >= DIPLO.accept ? 'dipChance_good' : 'dipChance_bad'))}</span>`;
+    } else if (!ally) {
+      const why = Diplomacy.canInvite(k);
+      h += `<button class="achip ${why || r < DIPLO.allyRel ? 'off' : ''}" data-act="dipInvite" data-k="${k}" title="${U.esc(why ? t(why) : '')}">🤝 ${U.esc(t('dipInvite'))}</button>${r < DIPLO.allyRel && !why ? `<span class="muted small">${U.esc(t('dipInviteNeed', DIPLO.allyRel))}</span>` : ''}`;
+    }
+    if (!war) for (const kind of ['m', 'i']) {
+      const c = DIPLO.aid[kind], why = Diplomacy.canAid(k, kind);
+      h += `<button class="achip ${why ? 'off' : ''}" data-act="dipAid" data-k="${kind}:${k}" title="${U.esc(why ? t(why) : '+' + DIPLO.aidRel)}">${U.esc(t(kind === 'm' ? 'dipAidM' : 'dipAidI'))} · ${costHtml(c, me)}</button>`;
+    }
+    return h + '</div>';
+  },
+
+  // Espionage (#16): running mission, target country and one card per mission kind.
+  spyHtml(pid) {
+    const pr = Game.state.prov[pid], ts = Spy.targets();
+    if (!ts.includes(this.spyK)) this.spyK = ts[0] || null;
+    let h = '</div>';
+    if (pr.spy) h += `<div class="qitem"><span class="nm">${U.esc(t('spyNow', t('spy_' + pr.spy.kind), countryName(Geo.byKey[pr.spy.k])))}</span><div class="bar blue"><i data-spy="1" style="width:${(pr.spy.t / pr.spy.total * 100).toFixed(1)}%"></i></div><button data-act="spyCancel" title="${U.esc(t('cancel'))}">✕</button></div>`;
+    h += `<p class="small">${U.esc(t('spyTarget'))}:</p><div class="army-row">${ts.slice(0, 10).map((k) => `<button class="achip ${k === this.spyK ? 'on' : ''} ${Game.hostile(k, Game.me()) ? 'bad' : ''}" data-act="spyK" data-k="${k}">${U.esc(countryName(Geo.byKey[k]))}</button>`).join('')}</div><div class="ugrid">`;
+    for (const kind of Spy.KINDS) {
+      const why = this.spyK ? Spy.can(pid, this.spyK, kind) : 'spyNoTarget';
+      h += `<button class="ucard ${why ? 'off' : ''}" data-act="spy" data-k="${kind}" title="${U.esc(t('spyD_' + kind))}">
+        <span class="tm">${Math.round(SPY.time[kind] * TIME_SCALE)}s</span><span class="top"><span class="nm">${U.esc(t('spy_' + kind))}</span></span>
+        <span class="small muted">${U.esc(t('spyD_' + kind))}</span><span class="small">${U.esc(t('spyChance', Math.round(Spy.chance(pr) * 100)))}</span>
+        ${why === 'spyBusy' ? `<span class="lock">${U.esc(t(why))}</span>` : costHtml(Spy.cost(kind), Game.me())}</button>`;
+    }
+    return h + `</div><p class="small muted">${U.esc(t('spyInfo'))}</p><div class="ugrid">`;
+  },
 
   // Technology (#43): the running research of this facility and one card per branch with its next level.
   techHtml(pid) {
@@ -165,6 +203,7 @@ const Panels = {
       const rk = Game.rk(pr.o);
       if (pr.o && pr.o !== c.k) h += `<p class="small muted">${U.esc(t('heldBy', countryName(Geo.byKey[pr.o])))}</p>`;
       if (rk !== 'N') h += `<h3>${U.esc(t('buildings'))}</h3>` + Object.keys(BUILDINGS).filter((b) => pr.b[b]).map((b) => `<div class="bld"><span class="nm">${U.esc(L(BUILDINGS[b]))}</span><span class="lv">${U.esc(t('lvl', pr.b[b]))}</span></div>`).join('');
+      if (pr.o) h += this.dipHtml(pr.o);
       if (rk === 'N' && pr.o) {
         // Neutral country: the player may declare war on its whole alliance; neighbours may join the defender.
         const tm = S.team[pr.o];
@@ -191,10 +230,10 @@ const Panels = {
     if (!tabs.includes(this.tab)) this.tab = tabs[0];
     const cm = Game.cmd(Game.me());
     h += `<h3>${U.esc(t('recruit'))} <span class="muted small cmd-cnt${cm.used >= cm.cap ? ' full' : ''}" title="${U.esc(t('cmdTip'))}">${U.esc(t('cmdShort', cm.used, cm.cap))}</span></h3><div class="tabs">${tabs.map((b) => `<button data-act="tab" data-k="${b}" class="${b === this.tab ? 'on' : ''}">${U.esc(b === 'form' ? t('formations') : this.tabName(b))}${b !== 'form' ? `<small>${pr.b[b]}</small>` : ''}</button>`).join('')}</div>`;
-    if (this.tab !== 'form') {
+    if (this.tab !== 'form' && this.tab !== 'intel') {
       h += `<div class="opt-row"><span>${U.esc(t('amount'))}</span><div class="seg small">${[1, 3, 5, 10].map((n) => `<button data-act="batch" data-k="${n}" class="${this.batch === n ? 'on' : ''}">×${n}</button>`).join('')}</div></div>`;
     }
-    if (this.tab !== 'silo' && this.tab !== 'lab') h += this.armyPicker();
+    if (this.tab !== 'silo' && this.tab !== 'lab' && this.tab !== 'intel') h += this.armyPicker();
     h += '<div class="ugrid">';
     const n = this.tab === 'form' ? 1 : this.batch;
     if (this.tab === 'silo') {
@@ -210,6 +249,8 @@ const Panels = {
       h += `<button class="ucard nukecard ${why ? 'off' : ''}" data-act="nuke" data-k="nuke" title="${U.esc(why ? t(why) : '')}">
         <span class="tm">${Math.round(c.t)}s</span><span class="top"><span class="nuke-ico">☢</span><span class="nm">${U.esc(L(NUKE))}</span></span>${why && why.startsWith('needTech') ? `<span class="lock">${U.esc(t(why))}</span>` : costHtml(this.mult(NUKE.cost, n), Game.me())}</button>`;
       h += `</div><p class="small muted">${U.esc(t('nukeInfo', Math.round(NUKE.r * 111)))}</p><div class="stat-line"><span>${U.esc(t('nukeStock'))}</span><b>☢ ${Game.state.side[Game.me()].nukes || 0}</b></div><div>`;
+    } else if (this.tab === 'intel') {
+      h += this.spyHtml(pid);
     } else if (this.tab === 'form') {
       for (const F of FORMATIONS) {
         let lock = null;
@@ -522,6 +563,16 @@ const Panels = {
           this.refresh(true);
           return;
         }
+        if (a === 'dipPeace') {
+          const others = Object.keys(Game.state.war).filter((w) => w.split('|').includes(Game.team(Game.me())) && !w.split('|').includes(k));
+          Screens.ask(t('dipPeace'), others.length ? t('dipPeaceQ', this.teamName(k)) : t('dipPeaceEndQ'), () => { const why = Diplomacy.offerPeace(k); if (why && why !== 'dipRefused') UI.toast(t(why), 'bad'); this.refresh(true); });
+          return;
+        }
+        if (a === 'dipInvite') { const why = Diplomacy.invite(k); if (why && why !== 'dipRefused') UI.toast(t(why), 'bad'); this.refresh(true); return; }
+        if (a === 'dipAid') { const [kind, c] = k.split(':'), why = Diplomacy.aid(c, kind); if (why) UI.toast(t(why), 'bad'); else Sfx.play('build'); this.refresh(true); return; }
+        if (a === 'spyK') { this.spyK = k; this.refresh(true); return; }
+        if (a === 'spy') { const why = Spy.start(pid, this.spyK, k); if (why) UI.toast(t(why), 'bad'); else Sfx.play('build'); this.refresh(true); return; }
+        if (a === 'spyCancel') { Spy.cancel(pid); this.refresh(true); return; }
         if (a === 'tech') { const why = Tech.start(pid, k); if (why) UI.toast(t(why), 'bad'); else Sfx.play('build'); this.refresh(true); return; }
         if (a === 'techCancel') { Tech.cancel(pid); this.refresh(true); return; }
         if (a === 'cancel') {

@@ -261,6 +261,7 @@ const Render = {
     if (this.fog) this.drawFog(ctx, S);
     this.drawFallout(ctx, S);
     this.drawSupply(ctx, S);
+    this.drawIntel(ctx, S);
     this.drawRanges(ctx, S);
     this.drawOrders(ctx, S);
     this.drawUnits(ctx, vb, S);
@@ -407,6 +408,22 @@ const Render = {
     for (const k of Supply.trucks[tm] || []) disc(k.x, k.y, SUPPLY.truck);
     g.globalCompositeOperation = 'source-in'; g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = 'rgb(120,220,160)'; g.fillRect(0, 0, c.width, c.height);
     ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 0.12; ctx.drawImage(c, 0, 0); ctx.restore();
+  },
+
+  // Espionage (#16): the target of a stolen attack plan is marked with a red dashed ring and an exclamation mark.
+  drawIntel(ctx, S) {
+    const D = S.dip;
+    if (!D) return;
+    for (const k in D.intel) {
+      const P = Spy.plan(k);
+      if (!P || P.pid == null) continue;
+      const p = Geo.provinces[P.pid], [sx, sy] = this.toScreen(p.x, p.y), r = Math.max(14, 0.9 * this.cam.z);
+      ctx.save(); ctx.setLineDash([6, 5]); ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(255,90,60,0.85)';
+      ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+      ctx.font = '700 14px Bahnschrift, "Segoe UI", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.8)'; ctx.strokeText('!', sx + r * 0.75, sy - r * 0.75); ctx.fillStyle = '#ff5a3c'; ctx.fillText('!', sx + r * 0.75, sy - r * 0.75);
+      ctx.restore();
+    }
   },
 
   drawRanges(ctx, S) {

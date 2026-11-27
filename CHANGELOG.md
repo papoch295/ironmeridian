@@ -17,6 +17,12 @@
   Spieler und KI gleich; jeder Eintritt hebt die Schwelle um 10. Schalter im Setup (Standard an), Stand im Ziele-Fenster.
   Spielstand-Format 5 (ältere Stände laufen ohne Eskalation weiter), Selbsttest um einen Eskalations-Test erweitert.
 
+- **Diplomatie und Spionage (#54, #16):** Beziehungen zu jedem Land, Frieden anbieten (Status quo, Truppen ziehen ab,
+  Waffenruhe; Frieden mit dem letzten Gegner beendet die Partie), neutrale Länder ins Bündnis einladen, Hilfspakete und
+  Rüstungshilfe. Die KI bietet selbst Frieden oder Bündnisse an; KI-Bündnisse schließen Frieden, wenn beide erschöpft sind.
+  Neue Geheimdienstzentrale mit Aufträgen: Angriffspläne aufdecken, Sabotage, Aufklärung. Spielstand-Format 12,
+  Selbsttest um einen Diplomatie-Test erweitert.
+
 - **Automatisierung und Generäle (#53):** Generäle mit Namen, Eigenschaft (Panzerführer, Infanterieführer, Artillerist,
   Verteidiger, Logistiker, Draufgänger) und Rang; ernennen gegen Geld im Armee-Fenster, begrenzt nach Siegpunkten.
   Eine Armee mit General kann ihren Abschnitt selbst verteidigen oder selbstständig angreifen; eigene Befehle pausieren
