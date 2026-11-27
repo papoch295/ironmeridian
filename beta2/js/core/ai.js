@@ -69,11 +69,14 @@ const AI = {
     const want = [['barracks', 2], ['radar', 1], ['factory', 2], ['airfield', 2], ['radar', 2], ['factory', 3], ['shipyard', 1], ['silo', 1], ['airfield', 3], ['shipyard', 2]];
     // Air defense on Normal and Hard; nuclear research only on Hard.
     if (S.diff !== 'easy') want.splice(5, 0, ['aad', 1]);
-    if (S.diff === 'hard') want.push(['aad', 2], ['lab', 1]);
+    // Research facility (#43): on Normal and Hard after the first factories, on Easy last.
+    if (S.diff === 'easy') want.push(['lab', 1]); else want.splice(6, 0, ['lab', 1]);
+    if (S.diff === 'hard') want.push(['aad', 2], ['lab', 2]);
     if (S.t > 60) for (const [b, lvl] of want) {
       const pr = S.prov[cap];
       if (pr.b[b] < lvl && !pr.q.some((q) => q.kind === 'bld') && !Game.canQueue(cap, 'bld', b) && side.m > 1500) { Game.queue(cap, 'bld', b); break; }
     }
+    this.research(S, me, mine, side);
     // Economic growth when rich.
     if (side.m > 4000 && Math.random() < 0.3) {
       const pid = mine.filter((p) => S.prov[p].lvl < 4 && !S.prov[p].q.length).sort((a, b) => S.prov[a].lvl - S.prov[b].lvl)[0];
@@ -108,6 +111,24 @@ const AI = {
       if (pr.b.silo && pr.msl.srbm < 3 && !Game.canQueue(pid, 'msl', 'srbm') && side.m > 3000) Game.queue(pid, 'msl', 'srbm');
       if (pr.b.silo >= 3 && pr.msl.icbm < 1 && S.diff === 'hard' && !Game.canQueue(pid, 'msl', 'icbm')) Game.queue(pid, 'msl', 'icbm');
       if (pr.b.lab && S.diff === 'hard' && (side.nukes || 0) < 2 && side.m > 9000 && !Game.canQueue(pid, 'nuke', 'nuke')) Game.queue(pid, 'nuke', 'nuke');
+    }
+  },
+
+  // Technology (#43): every idle research facility starts the cheapest useful level when the treasury allows it.
+  // Weights: ground forces first, missiles more on Hard (nuclear weapons), the navy only with a shipyard.
+  research(S, me, mine, side) {
+    const labs = mine.filter((pid) => S.prov[pid].b.lab && !S.prov[pid].res && !S.prov[pid].cap);
+    if (!labs.length) return;
+    const ships = mine.some((pid) => S.prov[pid].b.shipyard);
+    const wt = { land: 4, air: 3, sea: ships ? 2 : 0, msl: S.diff === 'hard' ? 3 : 1.5 };
+    const opts = TECH.branches.filter((b) => wt[b] && Tech.lvl(me, b) < TECH.max && !Tech.busy(me, b))
+      .sort((a, b) => (Tech.lvl(me, a) + 1) / wt[a] - (Tech.lvl(me, b) + 1) / wt[b]);
+    for (const pid of labs) {
+      const b = opts.shift();
+      if (!b) return;
+      const c = Tech.cost(me, b, S.prov[pid].b.lab);
+      if (side.m < c.m + 300 || side.i < c.i + 200 || (side.inc && side.inc.m < 0)) return;
+      Tech.start(pid, b);
     }
   },
 

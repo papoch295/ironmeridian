@@ -510,6 +510,62 @@ const SelfTest = {
     } catch (e) { return (e && e.stack) || String(e); }
   },
 
+  // Technology tree (#43): locks, research costs and progress, one level per branch and lab, cancel refunds,
+  // effects on damage and missiles, unlocking at the last level, AI research, old saves.
+  techTest() {
+    try {
+      const country = 'DE', foe = BLOCS.find((b) => b.id === 'EU');
+      Game.newGame({ country, mode: 'bloc', enemyBloc: foe.id, difficulty: 'normal', seed: 7, events: false, missions: false });
+      const S = Game.state, s = S.side[country];
+      S.paused = true;
+      if (!s.tech || TECH.branches.some((b) => s.tech[b] !== 0)) return 'Startstufen fehlen';
+      const own = Geo.byKey[country].provinces, [p1, p2] = own;
+      for (const pid of [p1, p2]) Object.assign(S.prov[pid].b, { lab: 1, airfield: 3, silo: 3 });
+      s.m = s.i = s.o = 1e6;
+      if (Game.canQueue(p1, 'unit', 'sjet') !== 'needTech_air') return 'Tarnkappen-Jäger nicht gesperrt';
+      if (Game.canQueue(p1, 'msl', 'icbm') !== 'needTech_msl' || Game.canQueue(p1, 'nuke', 'nuke') !== 'needTech_msl') return 'ICBM/Atomwaffe nicht gesperrt';
+      if (Game.canQueue(p1, 'unit', 'jet')) return 'normale Einheit gesperrt';
+      // Research: paid at the start, one branch in one lab, one level per lab.
+      const c = Tech.cost(country, 'air', 1), m0 = s.m;
+      if (Tech.start(p1, 'air') || !S.prov[p1].res || s.m !== m0 - c.m) return 'Forschung startet nicht';
+      if (Tech.can(p2, 'air') !== 'techBusy' || Tech.can(p1, 'land') !== 'labBusy') return 'doppelte Forschung möglich';
+      if (JSON.stringify(JSON.parse(JSON.stringify(S.prov[p1].res))) !== JSON.stringify(S.prov[p1].res)) return 'Zustand nicht speicherbar';
+      let ev = null; Game.on('tech', (e) => { if (e.side === country) ev = e; });
+      Game.productionStep(c.t / 2);
+      if (s.tech.air !== 0) return 'Forschung zu früh fertig';
+      Game.productionStep(c.t);
+      if (s.tech.air !== 1 || S.prov[p1].res || !ev || ev.lvl !== 1) return 'Forschung wird nicht fertig';
+      if (!(Tech.cost(country, 'air', 1).m > c.m) || !(Tech.cost(country, 'air', 3).t < Tech.cost(country, 'air', 1).t)) return 'Kosten oder Labor-Tempo falsch';
+      // Cancel refunds everything.
+      const m1 = s.m, i1 = s.i;
+      Tech.start(p2, 'land'); Tech.cancel(p2);
+      if (S.prov[p2].res || s.m !== m1 || s.i !== i1) return 'Abbruch erstattet nicht';
+      // Effects: firepower of the attacker, armour of the target, missile damage.
+      const ek = Object.keys(S.side).find((k) => Game.hostile(country, k) && Game.countProv(k));
+      const a = Game.spawn('mbt', country, 0, 0), tg = Game.spawn('mbt', ek, 50, 50), w = W[UNIT_TYPES.mbt.w[0]];
+      const rnd = Math.random; Math.random = () => 0.5;
+      const hit = () => { tg.hp = 1e6; tg.sup = 0; Sim.hitUnit(tg, w, a, 1); return 1e6 - tg.hp; };
+      let d0, d1, d2;
+      try { d0 = hit(); s.tech.land = 5; d1 = hit(); S.side[ek].tech.land = 5; d2 = hit(); } finally { Math.random = rnd; }
+      if (Math.abs(d1 / d0 - (1 + 5 * TECH.atk)) > 1e-6 || Math.abs(d2 / d1 - (1 - 5 * TECH.def)) > 1e-6) return 'Kampfboni falsch';
+      if (Math.abs(Tech.mslK(country) - 1) > 1e-9) return 'Raketenbonus ohne Forschung';
+      // Last level unlocks.
+      s.tech.air = TECH.max; s.tech.msl = TECH.max;
+      if (Game.canQueue(p1, 'unit', 'sjet') || Game.canQueue(p1, 'nuke', 'nuke') || Tech.can(p1, 'air') !== 'maxLevel') return 'letzte Stufe schaltet nicht frei';
+      // AI research: a Eurasian country with a lab starts a level.
+      const ai = Object.keys(S.side).find((k) => Game.hostile(country, k) && Geo.byKey[k].provinces.some((pid) => S.prov[pid].o === k));
+      const apid = Geo.byKey[ai].provinces.find((pid) => S.prov[pid].o === ai);
+      S.prov[apid].b.lab = 1; S.prov[apid].res = null; Object.assign(S.side[ai], { m: 1e5, i: 1e5 });
+      AI.research(S, ai, [apid], S.side[ai]);
+      if (!S.prov[apid].res) return 'KI forscht nicht';
+      // Old saves start at level 0.
+      const old = JSON.parse(JSON.stringify(S)); for (const k in old.side) delete old.side[k].tech; old.v = 9;
+      const mig = Saves.migrate({ state: old, keys: Saves.provKeys() });
+      if (!mig || mig.v !== Saves.VERSION || TECH.branches.some((b) => mig.side[country].tech[b] !== 0)) return 'alter Spielstand ohne Technologie';
+      return null;
+    } catch (e) { return (e && e.stack) || String(e); }
+  },
+
   // Army control: target strength, refill, leading several armies, merging, standing orders, old saves.
   armyTest() {
     try {
@@ -677,6 +733,9 @@ const SelfTest = {
     const ocp = this.occupyTest();
     this.log(ocp ? 'FEHL Besatzung: ' + ocp : 'OK   Besatzung: Einnahmen, Widerstand, Garnison, Eingliederung, Aufstand, Befreiung, KI-Garnison, Schalter, alter Spielstand');
     allOk = allOk && !ocp;
+    const tec = this.techTest();
+    this.log(tec ? 'FEHL Technologie: ' + tec : 'OK   Technologie: Sperren, Forschung, Kosten, Abbruch, Kampfboni, Freischalten, KI-Forschung, alter Spielstand');
+    allOk = allOk && !tec;
     this.active = false;
     window.SELFTEST = { ok: allOk, results: this.results };
     this.log(allOk ? 'ERGEBNIS: alles in Ordnung' : 'ERGEBNIS: Probleme gefunden');

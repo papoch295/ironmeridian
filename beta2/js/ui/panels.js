@@ -56,7 +56,7 @@ const Panels = {
       render = () => this.unitsHtml(us);
     } else if (Render.selProv !== null) {
       const pid = Render.selProv, pr = S.prov[pid];
-      sig = 'p' + pid + pr.o + pr.lvl + JSON.stringify(pr.b) + pr.q.map((q) => q.key + 'x' + (q.n || 1) + (q.rep ? 'r' : '') + (q.unpaid ? 'w' : '')).join() + JSON.stringify(pr.msl) + this.tab + this.view + this.batch + this.army + Math.round(pr.def) + (pr.cap ? Math.round(pr.cap.p * 20) : '') + (pr.occ ? 'o' + Math.round(pr.occ.p * 50) + ':' + Math.round(pr.occ.r / 2) + ':' + Occupy.garrison(pid) : '') +
+      sig = 'p' + pid + pr.o + pr.lvl + JSON.stringify(pr.b) + pr.q.map((q) => q.key + 'x' + (q.n || 1) + (q.rep ? 'r' : '') + (q.unpaid ? 'w' : '')).join() + JSON.stringify(pr.msl) + this.tab + this.view + this.batch + this.army + Math.round(pr.def) + (pr.cap ? Math.round(pr.cap.p * 20) : '') + (pr.res ? 'r' + pr.res.b : '') + JSON.stringify(Game.state.side[Game.me()].tech) + (pr.occ ? 'o' + Math.round(pr.occ.p * 50) + ':' + Math.round(pr.occ.r / 2) + ':' + Occupy.garrison(pid) : '') +
         ['m', 'i', 'o'].map((k) => Math.floor(Game.state.side[Game.me()][k] / 50)).join() + Game.state.side[Game.me()].nukes + Object.keys(UI.groups()).join() + Sim.inFallout(Geo.provinces[pid]) +
         S.units.filter((u) => u.air && u.air.base === pid && u.air.st === 'ground' && u.s === Game.me()).map((u) => u.cargo.length).join();
       render = () => this.provHtml(pid);
@@ -79,6 +79,7 @@ const Panels = {
     const S = Game.state;
     if (Render.selProv === null) return;
     const pr = S.prov[Render.selProv];
+    this.el().querySelectorAll('[data-res]').forEach((b) => { if (pr.res) b.style.width = (pr.res.t / pr.res.total * 100).toFixed(1) + '%'; });
     this.el().querySelectorAll('[data-q]').forEach((b) => { const it = pr.q[+b.dataset.q]; if (it) b.style.width = (it.t / it.total * 100).toFixed(1) + '%'; });
   },
 
@@ -111,6 +112,25 @@ const Panels = {
   },
   tabName(b) { return BUILDING_TABS[b] ? BUILDING_TABS[b][I18N.lang === 'en' ? 1 : 0] : L(BUILDINGS[b]); },
   reason(why, bld, tier) { return why === 'needBuilding' ? t('needBuilding', L(BUILDINGS[bld]), tier) : t(why); },
+
+  // Technology (#43): the running research of this facility and one card per branch with its next level.
+  techHtml(pid) {
+    const pr = Game.state.prov[pid], me = Game.me();
+    let h = '';
+    if (pr.res) h += `</div><div class="qitem"><span class="nm">${U.esc(t('techNow', t('techB_' + pr.res.b), pr.res.lvl))}</span><div class="bar blue"><i data-res="1" style="width:${(pr.res.t / pr.res.total * 100).toFixed(1)}%"></i></div><button data-act="techCancel" title="${U.esc(t('cancel'))}">✕</button></div><div class="ugrid">`;
+    for (const b of TECH.branches) {
+      const lv = Tech.lvl(me, b), why = Tech.can(pid, b), c = Tech.cost(me, b, pr.b.lab);
+      const fx = b === 'msl' ? t('techFx_msl', Math.round(TECH.msl * 100), Math.round(TECH.vis * 100)) : t('techFx_unit', Math.round(TECH.atk * 100), Math.round(TECH.def * 100));
+      const un = Tech.unlocks(b).map((k) => (UNIT_TYPES[k] ? unitName(k) : k === 'nuke' ? L(NUKE) : L(MISSILES[k]))).join(', ');
+      const pips = Array.from({ length: TECH.max }, (_, i) => `<i class="${i < lv ? 'on' : ''}"></i>`).join('');
+      h += `<button class="ucard techcard ${why ? 'off' : ''}" data-act="tech" data-k="${b}" title="${U.esc(fx + ' · ' + t('techUnlock', TECH.max, ' ' + un))}">
+        <span class="tm">${lv >= TECH.max ? '✓' : Math.round(c.t) + 's'}</span><span class="top"><span class="nm">${U.esc(t('techB_' + b))}</span></span>
+        <span class="pips">${pips}</span>${lv >= TECH.max ? `<span class="lock">${U.esc(t('techMax'))}</span>` : Tech.busy(me, b) ? `<span class="lock">${U.esc(t(pr.res && pr.res.b === b ? 'techHere' : 'techBusy'))}</span>` : costHtml(c, me)}</button>`;
+    }
+    const un = (b) => Tech.unlocks(b).map((k) => (UNIT_TYPES[k] ? unitName(k) : k === 'nuke' ? L(NUKE) : L(MISSILES[k]))).join(', ');
+    return h + `</div><p class="small muted">${U.esc(t('techInfo'))}</p><p class="small muted">${U.esc(t('techFx_unit', Math.round(TECH.atk * 100), Math.round(TECH.def * 100)))}; ${U.esc(t('techB_msl'))}: ${U.esc(t('techFx_msl', Math.round(TECH.msl * 100), Math.round(TECH.vis * 100)))}.</p>` +
+      `<p class="small">${U.esc(t('techUnlock', TECH.max, ''))}</p><ul class="tech-unl small muted">${TECH.branches.map((b) => `<li><b>${U.esc(t('techB_' + b))}:</b> ${U.esc(un(b))}</li>`).join('')}</ul><div class="ugrid">`;
+  },
 
   // Occupation (#45): integration, resistance and garrison for own and allied provinces, one line for hostile ones.
   occHtml(pid) {
@@ -182,12 +202,13 @@ const Panels = {
         const M = MISSILES[key], why = Game.canQueue(pid, 'msl', key);
         h += `<button class="ucard ${why ? 'off' : ''}" data-act="msl" data-k="${key}" title="${U.esc(why ? this.reason(why, 'silo', M.tier) : '')}">
           <span class="tm">${Math.round(M.time * TIME_SCALE)}s</span><span class="top"><img src="${UnitIcon.missile()}" alt=""><span class="nm">${U.esc(L(M))}</span></span>
-          ${why === 'needBuilding' ? `<span class="lock">${U.esc(this.reason(why, 'silo', M.tier))}</span>` : costHtml(this.mult(M.cost, n), Game.me())}</button>`;
+          ${why === 'needBuilding' || (why && why.startsWith('needTech')) ? `<span class="lock">${U.esc(this.reason(why, 'silo', M.tier))}</span>` : costHtml(this.mult(M.cost, n), Game.me())}</button>`;
       }
     } else if (this.tab === 'lab') {
+      h += this.techHtml(pid);
       const why = Game.canQueue(pid, 'nuke', 'nuke'), c = Game.itemCost(pid, 'nuke', 'nuke');
       h += `<button class="ucard nukecard ${why ? 'off' : ''}" data-act="nuke" data-k="nuke" title="${U.esc(why ? t(why) : '')}">
-        <span class="tm">${Math.round(c.t)}s</span><span class="top"><span class="nuke-ico">☢</span><span class="nm">${U.esc(L(NUKE))}</span></span>${costHtml(this.mult(NUKE.cost, n), Game.me())}</button>`;
+        <span class="tm">${Math.round(c.t)}s</span><span class="top"><span class="nuke-ico">☢</span><span class="nm">${U.esc(L(NUKE))}</span></span>${why && why.startsWith('needTech') ? `<span class="lock">${U.esc(t(why))}</span>` : costHtml(this.mult(NUKE.cost, n), Game.me())}</button>`;
       h += `</div><p class="small muted">${U.esc(t('nukeInfo', Math.round(NUKE.r * 111)))}</p><div class="stat-line"><span>${U.esc(t('nukeStock'))}</span><b>☢ ${Game.state.side[Game.me()].nukes || 0}</b></div><div>`;
     } else if (this.tab === 'form') {
       for (const F of FORMATIONS) {
@@ -205,7 +226,7 @@ const Panels = {
         const why = Game.canQueue(pid, 'unit', key);
         h += `<button class="ucard ${why ? 'off' : ''}" data-act="unit" data-k="${key}" title="${U.esc(L({ de: T.dd, en: T.ed }))}">
           <span class="tm">${Math.round(T.time * TIME_SCALE)}s</span><span class="top"><img src="${UnitIcon.get(key)}" alt=""><span class="nm">${U.esc(L(T))}</span></span>
-          ${why === 'needBuilding' || why === 'cmdLimit' ? `<span class="lock">${U.esc(this.reason(why, T.bld, T.tier))}</span>` : costHtml(this.mult(T.cost, n), Game.me()) + this.upkHtml(this.mult(T.cost, n))}</button>`;
+          ${why === 'needBuilding' || why === 'cmdLimit' || (why && why.startsWith('needTech')) ? `<span class="lock">${U.esc(this.reason(why, T.bld, T.tier))}</span>` : costHtml(this.mult(T.cost, n), Game.me()) + this.upkHtml(this.mult(T.cost, n))}</button>`;
       }
     }
     h += '</div>';
@@ -480,6 +501,8 @@ const Panels = {
           this.refresh(true);
           return;
         }
+        if (a === 'tech') { const why = Tech.start(pid, k); if (why) UI.toast(t(why), 'bad'); else Sfx.play('build'); this.refresh(true); return; }
+        if (a === 'techCancel') { Tech.cancel(pid); this.refresh(true); return; }
         if (a === 'cancel') {
           // Cancelling a replacement means the player does not want it: refilling that army stops.
           const it = Game.state.prov[pid].q[+b.dataset.i], ra = it && it.rf && UI.groups()[it.g];

@@ -36,7 +36,7 @@ const Game = {
   newGame({ country, mode = 'bloc', enemyBloc, difficulty, seed, escalation = true, events = true, missions = true, occupation = true }) {
     const pBloc = blocOf(country);
     const S = {
-      v: 9 /* = Saves.VERSION */, seed: seed || (Math.random() * 1e9) | 0, t: 0, speed: 1, paused: false, diff: difficulty,
+      v: 10 /* = Saves.VERSION */, seed: seed || (Math.random() * 1e9) | 0, t: 0, speed: 1, paused: false, diff: difficulty,
       mode, player: country, pBloc: pBloc ? pBloc.id : null, eBloc: mode === 'bloc' ? enemyBloc : null, nid: 1,
       side: {}, team: {}, war: {}, prov: [], units: [], shots: [], missiles: [], fallout: [], ai: {}, over: null, vp: null,
       // Escalation: on/off, earliest time of the next one, joins so far per leading team, pending entry { k, vs, t, need, x, y }.
@@ -83,7 +83,7 @@ const Game = {
     return S;
   },
 
-  newSide() { return { m: 0, i: 0, o: 0, inc: { m: 0, i: 0, o: 0 }, kills: 0, losses: 0, built: 0, captured: 0, nukes: 0, ww: 0, wwL: 0 }; },
+  newSide() { return { m: 0, i: 0, o: 0, inc: { m: 0, i: 0, o: 0 }, kills: 0, losses: 0, built: 0, captured: 0, nukes: 0, ww: 0, wwL: 0, tech: Tech.newTech() }; },
 
   // ---------- Factions, teams and wars ----------
   me() { return this.state.player; },
@@ -491,12 +491,16 @@ const Game = {
     if (kind === 'unit') {
       const T = UNIT_TYPES[key];
       if ((pr.b[T.bld] || 0) < T.tier) return 'needBuilding';
+      const lk = Tech.locked(pr.o, key);
+      if (lk) return 'needTech_' + lk;
       if (T.dom === 'sea' && !p.seaPt) return 'notCoastal';
       if (this.cmdFree(pr.o) < this.cmdW(key)) return 'cmdLimit';
     } else if (kind === 'msl') {
       if (pr.b.silo < MISSILES[key].tier) return 'needBuilding';
+      if (Tech.locked(pr.o, key)) return 'needTech_' + Tech.locked(pr.o, key);
     } else if (kind === 'nuke') {
       if (!pr.b.lab) return 'needBuilding';
+      if (Tech.locked(pr.o, 'nuke')) return 'needTech_msl';
     } else if (kind === 'bld') {
       const B = BUILDINGS[key], cur = pr.b[key] + pr.q.filter((q) => q.kind === 'bld' && q.key === key).length;
       if (cur >= B.max) return 'maxLevel';
@@ -608,6 +612,7 @@ const Game = {
       else if (it.kind === 'upg') { pr.lvl++; pr.def = this.maxDef(pid); }
       if (side === S.player) this.emit('produced', { pid, it, u });
     });
+    Tech.step(dt);
   },
 
   // ---------- Orders (shared by player input and AI) ----------

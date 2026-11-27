@@ -70,8 +70,9 @@ const Sim = {
         const ob = Game.vbit(o.s);
         if (e.vm & ob || Game.allied(o.s, e.s)) continue;
         const OT = UNIT_TYPES[o.t];
-        let r = OT.vis * (1 - stealth * 0.6);
-        if (isSub) r = OT.vis * (OT.sonar || (OT.w.includes('asw') || OT.w.includes('torpedo') ? 0.55 : 0));
+        const vis = OT.vis * Tech.visK(o.s);
+        let r = vis * (1 - stealth * 0.6);
+        if (isSub) r = vis * (OT.sonar || (OT.w.includes('asw') || OT.w.includes('torpedo') ? 0.55 : 0));
         if (U.dist2(o.x, o.y, e.x, e.y) <= r * r) e.vm |= ob;
       }
     }
@@ -355,7 +356,8 @@ const Sim = {
     const base = w.dmg ? w.dmg[cls] || 0 : 0;
     if (!base) return;
     let dmg = base * (0.8 + Math.random() * 0.4) * (mult || 1);
-    if (attacker) dmg *= Game.eK(attacker.s);
+    if (attacker) dmg *= Game.eK(attacker.s) * Tech.atk(attacker);
+    dmg *= Tech.def(t);
     dmg *= this.cover(t, cls);
     if (t.emb) dmg *= 1.5;
     // Flank / rear hits (FLANK): more damage and less use of the target's trench.
@@ -605,7 +607,7 @@ const Sim = {
       }
       if (m.nuke) { this.nuke(m.side, m.tx, m.ty); Game.emit('missileHit', m); return false; }
       const w = { dmg: { soft: M.dmg, light: M.dmg, armor: M.dmg * 0.8, ship: M.dmg, sub: M.dmg * 0.4, heli: M.dmg * 0.5 }, sup: 100 };
-      const k = Game.eK(m.side);
+      const k = Game.eK(m.side) * Tech.mslK(m.side);
       this.areaDamage(m.tx, m.ty, M.aoe, m.side, (t, f) => this.hitUnit(t, w, null, f * k));
       for (const pid of this.provsNear(m.tx, m.ty, M.aoe + 0.3)) {
         this.hitProvince(pid, M.dmg, m.side);
@@ -708,7 +710,7 @@ const Sim = {
 
   capture(pid, side) {
     const S = Game.state, pr = S.prov[pid], prev = pr.o;
-    pr.o = side; pr.cap = null; pr.q = []; pr.msl = { srbm: 0, cruise: 0, icbm: 0 };
+    pr.o = side; pr.cap = null; pr.q = []; pr.res = null; pr.msl = { srbm: 0, cruise: 0, icbm: 0 };
     pr.lvl = Math.max(1, pr.lvl - 1);
     for (const b in pr.b) if (pr.b[b] > 1) pr.b[b]--;
     pr.def = Math.round(Game.maxDef(pid) * 0.3);
