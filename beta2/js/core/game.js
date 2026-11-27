@@ -36,7 +36,7 @@ const Game = {
   newGame({ country, mode = 'bloc', enemyBloc, difficulty, seed, escalation = true, events = true, missions = true, occupation = true }) {
     const pBloc = blocOf(country);
     const S = {
-      v: 11 /* = Saves.VERSION */, seed: seed || (Math.random() * 1e9) | 0, t: 0, speed: 1, paused: false, diff: difficulty,
+      v: 12 /* = Saves.VERSION */, seed: seed || (Math.random() * 1e9) | 0, t: 0, speed: 1, paused: false, diff: difficulty,
       mode, player: country, pBloc: pBloc ? pBloc.id : null, eBloc: mode === 'bloc' ? enemyBloc : null, nid: 1,
       side: {}, team: {}, war: {}, prov: [], units: [], shots: [], missiles: [], fallout: [], ai: {}, over: null, vp: null,
       // Escalation: on/off, earliest time of the next one, joins so far per leading team, pending entry { k, vs, t, need, x, y }.
@@ -65,6 +65,7 @@ const Game = {
     for (const p of Geo.provinces) S.prov.push(this.newProv(p, Geo.countries[p.country].k, rnd));
     this.state = S;
     this.rebuild();
+    S.dip = Diplomacy.fresh(S); // relations, truces and offers (#54)
     const D = DIFFICULTY[difficulty];
     const teamPow = {};
     for (const k in S.team) teamPow[S.team[k]] = (teamPow[S.team[k]] || 0) + Geo.byKey[k].power;
@@ -202,7 +203,7 @@ const Game = {
     let best = null;
     for (const k in S.team) {
       const tm = S.team[k];
-      if (tm === lead || tm === pt || this.act[k] || !own[k] || !Geo.playable(Geo.byKey[k])) continue;
+      if (tm === lead || tm === pt || this.act[k] || !own[k] || !Geo.playable(Geo.byKey[k]) || Diplomacy.truce(tm, lead)) continue;
       if (this.teamKeys(tm).some((c) => this.act[c]) || this.teamPower(tm) > maxPow) continue;
       const c = this.capProv(k);
       let d = 1e9;
@@ -254,7 +255,7 @@ const Game = {
   newProv(p, side, rnd) {
     const c = Geo.countries[p.country];
     const lvl = p.type === 'capital' ? 3 : p.type === 'city' || p.type === 'port' ? 2 : 1 + (rnd() < 0.3 ? 1 : 0);
-    const b = { barracks: 0, factory: 0, airfield: 0, shipyard: 0, silo: 0, radar: 0, aad: 0, lab: 0 };
+    const b = { barracks: 0, factory: 0, airfield: 0, shipyard: 0, silo: 0, radar: 0, aad: 0, lab: 0, intel: 0 };
     if (side) {
       if (p.type === 'capital') {
         b.barracks = 2; b.factory = c.power >= 3 ? 2 : 1; b.airfield = c.power >= 4 ? 2 : 1;
@@ -586,7 +587,7 @@ const Game = {
   productionStep(dt) {
     const S = this.state;
     S.prov.forEach((pr, pid) => {
-      if (!pr.o || !pr.q.length || Sim.inFallout(Geo.provinces[pid])) return;
+      if (!pr.o || !pr.q.length || Sim.inFallout(Geo.provinces[pid]) || pr.sab > S.t) return; // sabotage (#16) halts it
       const it = pr.q[0];
       // Standing order: pays for its next round when it comes up; without funds (or while upkeep exceeds income)
       // it waits at the end of the queue and lets the other items pass.
@@ -617,6 +618,7 @@ const Game = {
       if (side === S.player) this.emit('produced', { pid, it, u });
     });
     Tech.step(dt);
+    Spy.step(dt);
   },
 
   // ---------- Orders (shared by player input and AI) ----------

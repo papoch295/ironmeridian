@@ -23,7 +23,7 @@ const Sim = {
     Game.productionStep(dt);
     if (Math.floor(S.t / 10) !== Math.floor((S.t - dt) / 10)) Game.economyTick(10 / 60);
     AI.update(dt);
-    if (Math.floor(S.t / 5) !== Math.floor((S.t - dt) / 5)) { Game.escalation(); Events.tick(); Missions.tick(); }
+    if (Math.floor(S.t / 5) !== Math.floor((S.t - dt) / 5)) { Game.escalation(); Events.tick(); Missions.tick(); Diplomacy.tick(); }
     if (Math.floor(S.t / SUPPLY.every) !== Math.floor((S.t - dt) / SUPPLY.every)) Supply.tick(SUPPLY.every);
     if (Math.floor(S.t / 2) !== Math.floor((S.t - dt) / 2)) this.checkEnd();
     if (this.fxClean++ > 50) { this.fxClean = 0; Game.fx = Game.fx.filter((f) => S.t - f.t0 < (f.dur || 1) + 0.5); }
@@ -93,6 +93,8 @@ const Sim = {
         if (U.dist2(o.x, o.y, e.x, e.y) <= r * r) e.vm |= ob;
       }
     }
+    // Espionage (#16): troops of a country under reconnaissance are visible to the player.
+    if (S.dip && Object.keys(S.dip.vis).length) { const pb = Game.vbit(S.player); for (const e of S.units) if (Spy.visible(e.s)) e.vm |= pb; }
     // Owned provinces see their surroundings.
     const owned = new Set();
     S.prov.forEach((pr, pid) => {
@@ -794,6 +796,9 @@ const Sim = {
   checkEnd() {
     const S = Game.state, me = S.player;
     if (!Game.countProv(me)) return this.end('lose', 'total');
+    // Peace with the last enemy alliance (#54) ends the game with the front as it stands.
+    const pt = Game.team(me);
+    if (S.dip && S.dip.peace && !Object.keys(S.war).some((w) => w.split('|').includes(pt))) return this.end('peace', 'peace');
     if (!S.prov.some((p) => Game.hostile(p.o, me)) && !S.units.some((u) => Game.hostile(u.s, me))) return this.end('win', 'total');
     const sc = this.score(), want = sc.win >= sc.need ? 'win' : sc.own < VICTORY.lose ? 'lose' : null;
     if ((S.vp ? S.vp.r : null) !== want) {

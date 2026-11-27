@@ -159,9 +159,10 @@ const BUILDINGS = {
   radar:    { max: 3, m: 400, i: 200, t: 20, icon: 'D', de: 'Radarstation', en: 'Radar Station', noRecruit: 1 },
   aad:      { max: 3, m: 700, i: 350, t: 25, icon: 'L', de: 'Flugabwehrstellung', en: 'Air Defense Site', noRecruit: 1 },
   lab:      { max: 3, m: 1200, i: 2000, t: 60, icon: 'N', de: 'Forschungszentrum', en: 'Research Facility' },
+  intel:    { max: 3, m: 900, i: 400, t: 40, icon: 'G', de: 'Geheimdienstzentrale', en: 'Intelligence HQ' },
 };
 // Short labels for the recruitment tabs.
-const BUILDING_TABS = { barracks: ['Kaserne', 'Barracks'], factory: ['Werk', 'Factory'], airfield: ['Flugplatz', 'Airfield'], shipyard: ['Werft', 'Shipyard'], silo: ['Raketen', 'Missiles'], lab: ['Forschung', 'Research'] };
+const BUILDING_TABS = { barracks: ['Kaserne', 'Barracks'], factory: ['Werk', 'Factory'], airfield: ['Flugplatz', 'Airfield'], shipyard: ['Werft', 'Shipyard'], silo: ['Raketen', 'Missiles'], lab: ['Forschung', 'Research'], intel: ['Geheimdienst', 'Intelligence'] };
 
 // Province air defense by site level: range (map units), seconds between shots, damage vs aircraft / helicopters,
 // and how strongly it intercepts missiles aimed near the province.
@@ -254,6 +255,19 @@ const SUPPLY = { r: 5, truck: 2.5, every: 2, fade: 180, loss: 0.4, rec: 4 };
 // attack and holds below `minHp` of its health.
 const GENERAL = { cost: 1500, perVp: 15, rankK: 0.5, xp: [4, 10, 20], aiPow: 4, think: 3, pause: 60, rest: 45, defR: 2.5, atkR: 5, sup: 1.3, minHp: 0.5,
   traits: { tank: { veh: 0.1 }, inf: { inf: 0.12 }, arty: { arty: 0.15 }, def: { def: 0.1 }, log: { sup: 0.5 }, fast: { spd: 0.1 } } };
+
+// Diplomacy (Beta 2, #54, js/core/diplomacy.js): starting relations to the player; peace offers are possible after
+// `peaceMin` s of war and accepted from a readiness of `accept` (the AI offers itself from `offer`, at most every `offerGap` s
+// per alliance); a refused offer waits `cooldown` s; peace brings a `truce` (no escalation between the two) and `peaceRel`.
+// Neutral countries join from a relation of `allyRel` (offer on their own from `offerRel`). Aid packages cost `aid` and
+// raise the relation by `aidRel` (once per `aidCd` s per country). The player's declaration of war: `aggrRel` with all
+// neutrals; a conquered province: `capRel` with its owner. Relations drift by `drift` per minute towards 0 (allies: their
+// start value). AI alliances make peace when both average `aiPeaceW` war weariness after `aiPeaceMin` s. Checks every `every` s.
+const DIPLO = { rel: { ally: 50, foe: -60, neutral: 0 }, peaceMin: 480, accept: 0.6, offer: 0.75, offerGap: 480, cooldown: 180, truce: 900, peaceRel: 20,
+  allyRel: 40, offerRel: 65, aid: { m: { m: 1000 }, i: { i: 800 } }, aidRel: 8, aidCd: 30, aggrRel: -10, capRel: -3, drift: 1, aiPeaceW: 60, aiPeaceMin: 1200, every: 30 };
+// Espionage (intelligence HQ): money cost and duration (s, × TIME_SCALE) per mission, success chance `ok` + `okLvl` per
+// level above 1, relation `fail` with the target when caught, how long the result lasts (`dur`, s).
+const SPY = { cost: { plans: 600, sab: 1000, recon: 500 }, time: { plans: 30, sab: 45, recon: 20 }, ok: 0.65, okLvl: 0.1, fail: -15, dur: { plans: 300, sab: 180, recon: 180 } };
 
 // Events (Beta 2, #49, js/core/events.js): the first one `first` to `first + spread` seconds after a country enters
 // the war, then every `every` to `every + spread` seconds; the player has `answer` seconds before the free answer

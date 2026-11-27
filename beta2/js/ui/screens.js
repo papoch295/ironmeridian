@@ -363,8 +363,8 @@ const Screens = {
     const s = S.side[S.player];
     const days = Math.floor(S.t * 120 / 86400) + 1;
     const sc = Sim.score(), pts = S.overWhy === 'points';
-    const text = pts ? t(r === 'win' ? (sc.world ? 'victoryWorld' : 'victoryPts') : 'defeatPts', Math.round((r === 'win' ? sc.win : 1 - sc.own) * 100)) : t(r === 'win' ? 'victoryText' : 'defeatText');
-    this.modal(`<div class="end-title ${r === 'win' ? 'win' : 'lose'}">${U.esc(t(r === 'win' ? 'victory' : 'defeat'))}</div>
+    const text = r === 'peace' ? t('peaceText', Math.round(sc.win * 100)) : pts ? t(r === 'win' ? (sc.world ? 'victoryWorld' : 'victoryPts') : 'defeatPts', Math.round((r === 'win' ? sc.win : 1 - sc.own) * 100)) : t(r === 'win' ? 'victoryText' : 'defeatText');
+    this.modal(`<div class="end-title ${r !== 'lose' ? 'win' : 'lose'}">${U.esc(t(r === 'peace' ? 'peaceEnd' : r === 'win' ? 'victory' : 'defeat'))}</div>
       <p style="text-align:center" class="muted">${U.esc(text)}</p>
       <div class="end-stats">
         <div class="stat-line"><span>${U.esc(t('statTime'))}</span><b>${U.esc(t('days', days))}</b></div>

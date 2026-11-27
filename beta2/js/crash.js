@@ -708,6 +708,92 @@ const SelfTest = {
     } catch (e) { return (e && e.stack) || String(e); }
   },
 
+  // Diplomacy (#54) and espionage (#16): relations, peace too early / refused / accepted (status quo, withdrawal,
+  // truce, end of the game), aid, alliance invitation, AI offers, AI peace, spy missions, old saves.
+  dipTest() {
+    const rnd = Math.random;
+    try {
+      const country = 'DE', foe = BLOCS.find((b) => b.id === 'EU');
+      const setup = () => { Game.newGame({ country, mode: 'bloc', enemyBloc: foe.id, difficulty: 'normal', seed: 7, events: false, missions: false }); Game.state.paused = true; return Game.state; };
+      let S = setup(), D = S.dip;
+      const pt = Game.team(country), et = Game.team('RU'), s = S.side[country];
+      s.m = s.i = 1e6;
+      if (D.rel.RU !== DIPLO.rel.foe || D.rel.PL !== DIPLO.rel.ally || D.rel.FR !== DIPLO.rel.neutral) return 'Startbeziehungen falsch';
+      if (Diplomacy.canPeace(et) !== 'dipTooEarly') return 'Frieden zu früh möglich';
+      S.t = DIPLO.peaceMin + 10;
+      if (Diplomacy.offerPeace(et) !== 'dipRefused' || !Game.atWar(pt, et)) return 'aussichtsloser Frieden angenommen';
+      if (Diplomacy.canPeace(et) !== 'dipCooldown') return 'keine Wartezeit nach Ablehnung';
+      // Weary and friendly enough: peace, status quo, withdrawal, truce, end of the game.
+      for (const k of Game.teamKeys(et)) { S.side[k].ww = 100; D.rel[k] = 100; }
+      D.cd = {};
+      if (!(Diplomacy.peaceScore(et) >= DIPLO.accept)) return 'Friedensbereitschaft steigt nicht';
+      const by = Geo.provinces[Geo.byKey.BY.provinces[0]], inv = Game.spawn('inf', country, by.x, by.y);
+      const owners = S.prov.map((p) => p.o).join();
+      if (Diplomacy.offerPeace(et) || Game.atWar(pt, et)) return 'Frieden wird nicht geschlossen';
+      if (S.prov.map((p) => p.o).join() !== owners) return 'Frieden verschiebt Provinzen';
+      if (!inv.ord || inv.ord.k !== 'move') return 'Truppen ziehen nicht ab';
+      if (!Diplomacy.truce(pt, et)) return 'keine Waffenruhe';
+      Sim.checkEnd();
+      if (S.over !== 'peace') return 'Partie endet nicht mit Frieden';
+      // Aid and alliance.
+      S = setup(); D = S.dip; S.side[country].m = S.side[country].i = 1e6;
+      const fr = 'FR', m0 = S.side[fr].m;
+      if (Diplomacy.invite(fr) !== 'dipRefused' || Game.team(fr) === pt) return 'Bündnis ohne gute Beziehung';
+      D.cd = {};
+      if (Diplomacy.aid(fr, 'm') || S.side[fr].m !== m0 + DIPLO.aid.m.m || D.rel[fr] !== DIPLO.aidRel) return 'Hilfspaket wirkt nicht';
+      if (Diplomacy.aid(fr, 'm') !== 'dipCooldown') return 'Hilfspaket ohne Wartezeit';
+      if (Diplomacy.aid('RU', 'm') !== 'dipNoAid') return 'Hilfe an Feinde möglich';
+      D.rel[fr] = DIPLO.allyRel;
+      if (Diplomacy.invite(fr) || Game.team(fr) !== pt || !Game.hostile(fr, 'RU') || !S.units.some((u) => u.s === fr)) return 'Bündnis-Beitritt klappt nicht';
+      // AI peace between two worn-out AI alliances.
+      const nb = BLOCS.find((b) => b.id !== pt && b.id !== et && b.id !== Game.team(fr) && b.members.some((k) => Geo.byKey[k] && Game.countProv(k)));
+      Game.declareWar(nb.id, et, false);
+      D.since[Game.warKey(nb.id, et)] = S.t - DIPLO.aiPeaceMin - 1;
+      for (const k of Game.teamKeys(nb.id).concat(Game.teamKeys(et))) S.side[k].ww = 100;
+      D.t = 0; Diplomacy.tick();
+      if (Game.atWar(nb.id, et)) return 'KI-Bündnisse schließen keinen Frieden';
+      // AI offers peace to the player (the self test answers itself).
+      D.since[Game.warKey(pt, et)] = S.t - DIPLO.peaceMin - 1;
+      for (const k of Game.teamKeys(et)) D.rel[k] = 100;
+      SelfTest.active = false; D.t = 0; Diplomacy.tick(); SelfTest.active = true;
+      if (!D.pend || D.pend.kind !== 'peace' || D.pend.tm !== et) return 'KI bietet keinen Frieden an';
+      if (JSON.stringify(JSON.parse(JSON.stringify(D))) !== JSON.stringify(D)) return 'Zustand nicht speicherbar';
+      Diplomacy.answer(false);
+      if (D.pend || !Game.atWar(pt, et)) return 'Ablehnen klappt nicht';
+      // Espionage.
+      const cap = Geo.byKey[country].provinces.find((pid) => Geo.provinces[pid].type === 'capital');
+      S.prov[cap].b.intel = 1; S.side[country].m = 1e5;
+      if (Spy.can(cap, 'PL', 'plans') !== 'spyNoTarget') return 'Spionage gegen Verbündete möglich';
+      const m1 = S.side[country].m;
+      if (Spy.start(cap, 'RU', 'sab') || S.side[country].m !== m1 - SPY.cost.sab || Spy.can(cap, 'RU', 'plans') !== 'spyBusy') return 'Auftrag startet nicht';
+      Math.random = () => 0;
+      Spy.step(S.prov[cap].spy.total + 1);
+      const sab = S.prov.findIndex((p) => p.o === 'RU' && p.sab > S.t);
+      if (sab < 0) return 'Sabotage wirkt nicht';
+      S.prov[sab].q = [{ kind: 'unit', key: 'inf', n: 1, t: 0, total: 10, cost: { m: 0, i: 0, o: 0 } }];
+      Game.productionStep(20);
+      if (S.prov[sab].q.length !== 1 || S.prov[sab].q[0].t !== 0) return 'sabotierte Provinz produziert';
+      Spy.start(cap, 'RU', 'plans'); Spy.step(999);
+      if (!Spy.plan('RU')) return 'Angriffspläne fehlen';
+      Spy.start(cap, 'RU', 'recon'); Spy.step(999);
+      Game.hash.clear(); for (const u of S.units) if (!u.inside) Game.hash.insert(u);
+      Sim.visibility();
+      const ru = S.units.find((u) => u.s === 'RU' && !u.inside);
+      if (!ru || !Sim.sees(country, ru)) return 'Aufklärung macht nicht sichtbar';
+      Math.random = () => 0.999;
+      const r0 = D.rel.KZ; Spy.start(cap, 'KZ', 'plans'); Spy.step(999);
+      if (!(D.rel.KZ < r0) || Spy.plan('KZ')) return 'gescheiterte Spionage ohne Folgen';
+      Math.random = rnd;
+      // Old saves: the state loads and gets fresh relations.
+      const old = JSON.parse(JSON.stringify(S)); delete old.dip; old.v = 11;
+      const mig = Saves.migrate({ state: old, keys: Saves.provKeys() });
+      if (!mig || mig.v !== Saves.VERSION) return 'alter Spielstand';
+      const keep = Game.state; Game.state = mig; Game.rebuild(); const fd = Diplomacy.fresh(mig); Game.state = keep; Game.rebuild();
+      if (fd.rel.RU !== DIPLO.rel.foe) return 'alter Spielstand ohne Beziehungen';
+      return null;
+    } catch (e) { return (e && e.stack) || String(e); } finally { Math.random = rnd; }
+  },
+
   // Army control: target strength, refill, leading several armies, merging, standing orders, old saves.
   armyTest() {
     try {
@@ -884,6 +970,9 @@ const SelfTest = {
     const gen = this.genTest();
     this.log(gen ? 'FEHL Generäle: ' + gen : 'OK   Generäle: Ernennen, Eigenschaften, Beförderung, Angriff, Verteidigung, Pause, Verlust, KI, alter Spielstand');
     allOk = allOk && !gen;
+    const dip = this.dipTest();
+    this.log(dip ? 'FEHL Diplomatie: ' + dip : 'OK   Diplomatie: Beziehungen, Frieden, Waffenruhe, Hilfe, Bündnis, KI-Angebote, KI-Frieden, Spionage, alter Spielstand');
+    allOk = allOk && !dip;
     this.active = false;
     window.SELFTEST = { ok: allOk, results: this.results };
     this.log(allOk ? 'ERGEBNIS: alles in Ordnung' : 'ERGEBNIS: Probleme gefunden');
