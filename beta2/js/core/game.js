@@ -10,9 +10,10 @@ const DIFFICULTY = {
   // strength at the target) an AI offensive needs before it attacks. flank: chance that an offensive tries an envelopment.
   // escEvery: seconds before the first and between two escalations (ESCALATION); escWarn: warning time before a neutral
   // alliance enters the war; escPow: how strong (relative to the player's alliance) an alliance joining against it may be.
-  easy:   { inc: 0.45, forces: 0.55, aiTick: 5,   aggr: 2.4, build: 0.6,  cap: 38,  grace: 480, pBonus: 1.6, missiles: 0,   air: 0.25, eDmg: 0.6, offEvery: 600, gather: 150, recGap: 45, mob: 240, probe: 150, cmd: 0.85, sup: 1.6, flank: 0.2, escEvery: 900, escWarn: 240, escPow: 0.8 },
-  normal: { inc: 0.62, forces: 0.72, aiTick: 3.5, aggr: 1.85, build: 0.75, cap: 60,  grace: 330, pBonus: 1.35, missiles: 0.3, air: 0.4,  eDmg: 0.75, offEvery: 450, gather: 120, recGap: 30, mob: 180, probe: 100, cmd: 1, sup: 1.35, flank: 0.5, escEvery: 600, escWarn: 180, escPow: 1.2 },
-  hard:   { inc: 1.3,  forces: 1.2,  aiTick: 1.5, aggr: 0.9, build: 1.25, cap: 128, grace: 90,  pBonus: 1,   missiles: 1,   air: 1,    eDmg: 1, offEvery: 300, gather: 75, recGap: 12, mob: 90, probe: 60, cmd: 1.3, sup: 1.15, flank: 0.8, escEvery: 420, escWarn: 120, escPow: 2 },
+  // ctr: size factor of the reserve a counteroffensive brings (COUNTER); ctrEvery: seconds between two counteroffensives of one country.
+  easy:   { inc: 0.45, forces: 0.55, aiTick: 5,   aggr: 2.4, build: 0.6,  cap: 38,  grace: 480, pBonus: 1.6, missiles: 0,   air: 0.25, eDmg: 0.6, offEvery: 600, gather: 150, recGap: 45, mob: 240, probe: 150, cmd: 0.85, sup: 1.6, flank: 0.2, escEvery: 900, escWarn: 240, escPow: 0.8, ctr: 0.5, ctrEvery: 900 },
+  normal: { inc: 0.62, forces: 0.72, aiTick: 3.5, aggr: 1.85, build: 0.75, cap: 60,  grace: 330, pBonus: 1.35, missiles: 0.3, air: 0.4,  eDmg: 0.75, offEvery: 450, gather: 120, recGap: 30, mob: 180, probe: 100, cmd: 1, sup: 1.35, flank: 0.5, escEvery: 600, escWarn: 180, escPow: 1.2, ctr: 0.75, ctrEvery: 720 },
+  hard:   { inc: 1.3,  forces: 1.2,  aiTick: 1.5, aggr: 0.9, build: 1.25, cap: 128, grace: 90,  pBonus: 1,   missiles: 1,   air: 1,    eDmg: 1, offEvery: 300, gather: 75, recGap: 12, mob: 90, probe: 60, cmd: 1.3, sup: 1.15, flank: 0.8, escEvery: 420, escWarn: 120, escPow: 2, ctr: 1, ctrEvery: 480 },
 };
 const START_DATE = Date.UTC(2026, 2, 1, 6, 0);
 const blocOf = (k) => BLOCS.find((b) => b.members.includes(k)) || null;
@@ -32,14 +33,20 @@ const Game = {
   // Every country is its own faction (owner key = country code) with its own economy and AI. Alliances (blocs)
   // form teams; wars are fought between teams. mode 'bloc': the player's bloc against one enemy bloc, everybody
   // else neutral. mode 'ffa': all blocs at war with each other (countries outside a bloc stay neutral).
-  newGame({ country, mode = 'bloc', enemyBloc, difficulty, seed, escalation = true }) {
+  newGame({ country, mode = 'bloc', enemyBloc, difficulty, seed, escalation = true, events = true, missions = true, occupation = true }) {
     const pBloc = blocOf(country);
     const S = {
-      v: 5 /* = Saves.VERSION */, seed: seed || (Math.random() * 1e9) | 0, t: 0, speed: 1, paused: false, diff: difficulty,
+      v: 9 /* = Saves.VERSION */, seed: seed || (Math.random() * 1e9) | 0, t: 0, speed: 1, paused: false, diff: difficulty,
       mode, player: country, pBloc: pBloc ? pBloc.id : null, eBloc: mode === 'bloc' ? enemyBloc : null, nid: 1,
       side: {}, team: {}, war: {}, prov: [], units: [], shots: [], missiles: [], fallout: [], ai: {}, over: null, vp: null,
       // Escalation: on/off, earliest time of the next one, joins so far per leading team, pending entry { k, vs, t, need, x, y }.
       esc: { on: !!escalation, t: DIFFICULTY[difficulty].escEvery, n: {}, pend: null },
+      // Events: on/off, next event time per country, last two events per country, the player's open decision.
+      ev: { on: !!events, next: {}, last: {}, pend: null },
+      // Missions: on/off, the running one, time of the next, last kind, missions ended and won.
+      mis: { on: !!missions, cur: null, next: MISSIONS.first, last: null, n: 0, ok: 0 },
+      // Occupation and resistance (#45): on/off; the state of every occupied province lives in pr.occ.
+      ocp: { on: !!occupation },
     };
     for (const c of Geo.countries) {
       if (!c.provinces.length) continue;
@@ -76,7 +83,7 @@ const Game = {
     return S;
   },
 
-  newSide() { return { m: 0, i: 0, o: 0, inc: { m: 0, i: 0, o: 0 }, kills: 0, losses: 0, built: 0, captured: 0, nukes: 0 }; },
+  newSide() { return { m: 0, i: 0, o: 0, inc: { m: 0, i: 0, o: 0 }, kills: 0, losses: 0, built: 0, captured: 0, nukes: 0, ww: 0, wwL: 0 }; },
 
   // ---------- Factions, teams and wars ----------
   me() { return this.state.player; },
@@ -334,7 +341,7 @@ const Game = {
     const u = {
       id: S.nid++, t, s: side, x, y, hp: T.hp, sup: 0, ammo: T.w.map((w) => W[w].ammo || 0), cd: T.w.map(() => Math.random() * 2),
       ord: null, path: null, pi: 0, stance: 'free', tgt: null, tgtP: null, rt: Math.random(), inside: null, cargo: [], emb: false,
-      lastHit: -99, rev: 0, vm: this.vbit(side), kills: 0, rout: 0, hd: 0, mv: false,
+      lastHit: -99, rev: 0, vm: this.vbit(side), kills: 0, xp: 0, rout: 0, hd: 0, mv: false,
     };
     if (T.plane) u.air = { base: null, fuel: T.fuel || 400, st: 'fly' };
     if (T.slbm) u.slbm = T.slbm;
@@ -369,12 +376,15 @@ const Game = {
   incomeAll() {
     const S = this.state, all = {};
     S.prov.forEach((pr, pid) => {
-      if (!pr.o || Sim.inFallout(Geo.provinces[pid])) return;
+      if (!pr.o || Sim.inFallout(Geo.provinces[pid]) || pr.strike > S.t) return;
       const inc = all[pr.o] || (all[pr.o] = { m: 0, i: 0, o: 0 });
-      const T = PROVINCE_TYPES[Geo.provinces[pid].type], k = pr.lvl * (pr.cap && pr.cap.s !== pr.o ? 0.5 : 1);
+      const T = PROVINCE_TYPES[Geo.provinces[pid].type], k = pr.lvl * (pr.cap && pr.cap.s !== pr.o ? 0.5 : 1) * Occupy.incK(pr);
       inc.m += T.m * k; inc.i += T.i * k; inc.o += T.o * k;
     });
-    for (const sd in all) { const d = this.eK(sd, 'inc'); if (d !== 1) for (const r in all[sd]) all[sd][r] *= d; }
+    for (const sd in all) {
+      const d = this.eK(sd, 'inc') * this.wearyK(sd), a = all[sd];
+      a.m *= d * Events.modK(sd, 'inc_m'); a.i *= d * Events.modK(sd, 'inc_i'); a.o *= d * Events.modK(sd, 'inc_o');
+    }
     return all;
   },
   income(side) { return this.incomeAll()[side] || { m: 0, i: 0, o: 0 }; },
@@ -383,6 +393,7 @@ const Game = {
   upkeepAll() {
     const all = {};
     for (const u of this.state.units) {
+      if (u.part) continue; // partisans live off the land
       const c = UNIT_TYPES[u.t].cost, k = all[u.s] || (all[u.s] = { m: 0, o: 0 });
       k.m += c.m * UPKEEP.m; k.o += c.o * UPKEEP.o;
     }
@@ -399,6 +410,7 @@ const Game = {
       s.gross = g; s.upk = k;
       s.inc = { m: g.m - k.m, i: g.i, o: g.o - k.o };
       s.m = Math.max(0, s.m + s.inc.m * dtMin); s.i += s.inc.i * dtMin; s.o = Math.max(0, s.o + s.inc.o * dtMin);
+      if (s.ww) this.weary(sd, -WEARY.decay * dtMin);
     }
     // The player hears once when upkeep starts to exceed income (again only after a recovery and some time).
     const S = this.state, me = S.side[S.player];
@@ -407,6 +419,40 @@ const Game = {
       if (short && !S.upkW && S.t >= (S.upkT || 0)) { S.upkW = true; S.upkT = S.t + 120; this.emit('upkeepShort', me); }
       else if (!short) S.upkW = false;
     }
+  },
+
+  // ---------- War weariness (WEARY) and veterans (VET) ----------
+  unitValue(t) { const c = UNIT_TYPES[t].cost; return c.m + c.i; },
+  // Points of weariness the loss of `value` costs country k (bigger countries shrug off more).
+  wearyPts(k, value) { return 100 * value / (WEARY.loss * (1500 + 300 * Geo.byKey[k].power)); },
+  // Change the weariness of country k. s.wwL = warning levels already announced (falls back 10 points below a level).
+  weary(k, d) {
+    const S = this.state, s = S.side[k];
+    if (!s || !d) return;
+    s.ww = U.clamp((s.ww || 0) + d, 0, 100);
+    const L = s.wwL || 0, lv = WEARY.warn.filter((w) => s.ww >= w).length;
+    if (lv > L) { s.wwL = lv; if (k === S.player) this.emit('weary', { ww: s.ww, lv }); }
+    else if (L && s.ww < WEARY.warn[L - 1] - 10) s.wwL = L - 1;
+  },
+  // Income factor of country k (1 = rested, 1 − WEARY.inc = exhausted).
+  wearyK(k) { const s = this.state.side[k]; return 1 - WEARY.inc * ((s && s.ww) || 0) / 100; },
+  // A unit is gone for good (destroyed, crashed, went down with its transport). killer = side that destroyed it.
+  lose(u, killer) {
+    const S = this.state, v = this.unitValue(u.t);
+    if (!S.side[u.s]) return;
+    S.side[u.s].losses++;
+    this.weary(u.s, this.wearyPts(u.s, v));
+    if (killer && killer !== u.s && S.side[killer]) this.weary(killer, -WEARY.kill * this.wearyPts(killer, v));
+  },
+  // Rank 0–3 (Green, Experienced, Veteran, Elite) from the unit's experience.
+  rank(u) { const x = u.xp || 0; return x >= VET.xp[2] ? 3 : x >= VET.xp[1] ? 2 : x >= VET.xp[0] ? 1 : 0; },
+  // Experience for an attacker that destroyed share `frac` of target t (value-weighted), plus a bonus for the kill.
+  gainXp(a, t, frac, killed) {
+    if (!a || UNIT_TYPES[a.t].w.length === 0) return;
+    const r = this.rank(a);
+    a.xp = (a.xp || 0) + frac * U.clamp(this.unitValue(t.t) / this.unitValue(a.t), 0.5, 2) + (killed ? VET.kill : 0);
+    const n = this.rank(a);
+    if (n > r && a.s === this.state.player) this.emit('promoted', { u: a, rank: n });
   },
 
   afford(side, c) { const s = this.state.side[side]; return s.m >= (c.m || 0) && s.i >= (c.i || 0) && s.o >= (c.o || 0); },
@@ -424,7 +470,7 @@ const Game = {
       cap[pr.o] = (cap[pr.o] || CMD.base) + pr.lvl * (CMD.per[Geo.provinces[pid].type] || 1);
       for (const q of pr.q) if (q.kind === 'unit') used[pr.o] = (used[pr.o] || 0) + this.cmdW(q.key) * (q.n || 1);
     });
-    for (const u of S.units) used[u.s] = (used[u.s] || 0) + this.cmdW(u.t);
+    for (const u of S.units) if (!u.part) used[u.s] = (used[u.s] || 0) + this.cmdW(u.t);
     for (const k in cap) cap[k] = Math.floor(cap[k] * this.eK(k, 'cmd'));
     return (this._cmd = { t: S.t, S, cap, used });
   },
@@ -544,7 +590,7 @@ const Game = {
         this.pay(pr.o, it.cost);
         it.unpaid = false;
       }
-      const k = this.eK(pr.o, 'build');
+      const k = this.eK(pr.o, 'build') * Events.modK(pr.o, 'prod');
       it.t += dt * k * (pr.cap ? 0.3 : 1);
       if (it.t < it.total) return;
       // A batch produces one item after the other.

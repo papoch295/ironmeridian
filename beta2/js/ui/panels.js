@@ -51,12 +51,12 @@ const Panels = {
       render = () => this.mslHtml();
     } else if (UI.sel.size) {
       const us = UI.selUnits();
-      sig = 'u' + us.map((u) => u.id + ':' + Math.round(u.hp) + ':' + u.ammo.join(',') + ':' + u.cargo.join(',') + (u.lift ? 'L' : '') + u.stance + Math.round(u.sup / 10) + (u.nuke ? 'N' : '') + (u.air ? u.air.st + Math.round(u.air.fuel / 5) : '')).join('|') +
+      sig = 'u' + us.map((u) => u.id + ':' + Math.round(u.hp) + ':' + u.ammo.join(',') + ':' + u.cargo.join(',') + (u.lift ? 'L' : '') + u.stance + Math.round(u.sup / 10) + (u.nuke ? 'N' : '') + (u.air ? u.air.st + Math.round(u.air.fuel / 5) : '') + 'x' + Math.round((u.xp || 0) * 10)).join('|') +
         JSON.stringify(UI.groups()) + Game.state.side[Game.me()].nukes;
       render = () => this.unitsHtml(us);
     } else if (Render.selProv !== null) {
       const pid = Render.selProv, pr = S.prov[pid];
-      sig = 'p' + pid + pr.o + pr.lvl + JSON.stringify(pr.b) + pr.q.map((q) => q.key + 'x' + (q.n || 1) + (q.rep ? 'r' : '') + (q.unpaid ? 'w' : '')).join() + JSON.stringify(pr.msl) + this.tab + this.view + this.batch + this.army + Math.round(pr.def) + (pr.cap ? Math.round(pr.cap.p * 20) : '') +
+      sig = 'p' + pid + pr.o + pr.lvl + JSON.stringify(pr.b) + pr.q.map((q) => q.key + 'x' + (q.n || 1) + (q.rep ? 'r' : '') + (q.unpaid ? 'w' : '')).join() + JSON.stringify(pr.msl) + this.tab + this.view + this.batch + this.army + Math.round(pr.def) + (pr.cap ? Math.round(pr.cap.p * 20) : '') + (pr.occ ? 'o' + Math.round(pr.occ.p * 50) + ':' + Math.round(pr.occ.r / 2) + ':' + Occupy.garrison(pid) : '') +
         ['m', 'i', 'o'].map((k) => Math.floor(Game.state.side[Game.me()][k] / 50)).join() + Game.state.side[Game.me()].nukes + Object.keys(UI.groups()).join() + Sim.inFallout(Geo.provinces[pid]) +
         S.units.filter((u) => u.air && u.air.base === pid && u.air.st === 'ground' && u.s === Game.me()).map((u) => u.cargo.length).join();
       render = () => this.provHtml(pid);
@@ -112,13 +112,26 @@ const Panels = {
   tabName(b) { return BUILDING_TABS[b] ? BUILDING_TABS[b][I18N.lang === 'en' ? 1 : 0] : L(BUILDINGS[b]); },
   reason(why, bld, tier) { return why === 'needBuilding' ? t('needBuilding', L(BUILDINGS[bld]), tier) : t(why); },
 
+  // Occupation (#45): integration, resistance and garrison for own and allied provinces, one line for hostile ones.
+  occHtml(pid) {
+    const pr = Game.state.prov[pid], O = pr.occ;
+    if (!O) return '';
+    if (!Game.allied(pr.o, Game.me())) return `<p class="small muted">${U.esc(t('occFoe', countryName(Geo.byKey[pr.o]), Math.round(O.r)))}</p>`;
+    const g = Occupy.garrison(pid), r = O.r;
+    return `<h3>${U.esc(t('occTitle'))}</h3><div class="kv">
+      <span>${U.esc(t('occInt'))}</span><div>${Math.round(O.p * 100)} %<div class="bar blue"><i style="width:${O.p * 100}%"></i></div></div>
+      <span>${U.esc(t('occRes'))}</span><div>${Math.round(r)} %<div class="bar ${r >= OCCUPY.warn ? 'bad' : r >= 40 ? 'warn' : ''}"><i style="width:${r}%"></i></div></div>
+      <span>${U.esc(t('occGar'))}</span><b class="${g >= OCCUPY.need ? '' : 'warn-line'}">${U.esc(t('occGarV', g, OCCUPY.need))}</b></div>
+      <p class="small muted">${U.esc(t('occHint', Math.round(OCCUPY.start * 100)))}</p>`;
+  },
+
   provHtml(pid) {
     const S = Game.state, p = Geo.provinces[pid], pr = S.prov[pid], c = Geo.countries[p.country];
     const PT = PROVINCE_TYPES[p.type];
     let h = this.head(provName(p), `${U.esc(L(PT))} · ${U.esc(countryName(c))}`, this.sideTag(pr.o));
     h += '<div class="p-body">';
     const md = Game.maxDef(pid), df = pr.def / md, fallout = Sim.inFallout(p);
-    const k = fallout ? 0 : pr.lvl * (pr.cap && pr.cap.s !== pr.o ? 0.5 : 1);
+    const k = fallout ? 0 : pr.lvl * (pr.cap && pr.cap.s !== pr.o ? 0.5 : 1) * Occupy.incK(pr);
     const A = AAD_LEVELS[pr.b.aad || 0];
     h += `<div class="kv"><span>${U.esc(t('level'))}</span><b class="stars">${'★'.repeat(pr.lvl)}<span class="muted">${'★'.repeat(MAX_LEVEL - pr.lvl)}</span></b>
       <span>${U.esc(t('income'))}</span><b>${costHtml({ m: PT.m * k, i: PT.i * k, o: PT.o * k })}<span class="muted small"> ${t('perMin')}</span></b>
@@ -127,6 +140,7 @@ const Panels = {
       ${A ? `<span>${U.esc(t('aaRange'))}</span><b>${Math.round(A.r * 111)} km <span class="muted small">(${U.esc(t('lvl', pr.b.aad))})</span></b>` : ''}</div>`;
     if (fallout) h += `<p class="small warn-line">☢ ${U.esc(t('falloutHere'))}</p>`;
     if (pr.cap && pr.cap.p > 0) h += `<p class="small" style="color:${COL[Game.rk(pr.cap.s)].fill}">${U.esc(t('capturing', Math.round(pr.cap.p * 100)))}</p>`;
+    h += this.occHtml(pid);
     if (pr.o !== S.player) {
       const rk = Game.rk(pr.o);
       if (pr.o && pr.o !== c.k) h += `<p class="small muted">${U.esc(t('heldBy', countryName(Geo.byKey[pr.o])))}</p>`;
@@ -352,6 +366,8 @@ const Panels = {
     h += `<div class="kv" style="margin-top:12px"><span>${U.esc(t('hp'))}</span><div><div class="bar ${hp < 0.35 ? 'bad' : hp < 0.7 ? 'warn' : ''}"><i style="width:${hp * 100}%"></i></div></div>`;
     const cap = us.filter((u) => UNIT_TYPES[u.t].cap);
     if (cap.length) h += `<span>${U.esc(t('cargo'))}</span><b>${cap.reduce((s, u) => s + Game.seatsUsed(u), 0)} / ${cap.reduce((s, u) => s + UNIT_TYPES[u.t].cap, 0)}</b>`;
+    const vets = [1, 2, 3].map((r) => us.filter((u) => u.xp && Game.rank(u) === r).length);
+    if (vets.some((n) => n)) h += `<span>${U.esc(t('rankMix'))}</span><b>${vets.map((n, i) => (n ? `<span class="rank r${i + 1}">${'︿'.repeat(i + 1)}</span>${n}` : '')).filter(Boolean).join(' · ')}</b>`;
     h += '</div>';
     // Every unit individually, so a single squad can be pulled out of a stack.
     h += `<h3>${U.esc(t('units'))}</h3><div class="ulist">` + us.slice(0, 60).map((u) => {
@@ -361,17 +377,27 @@ const Panels = {
     return h + '</div>';
   },
 
+  // Rank name with its bonus and a bar towards the next rank (VET).
+  rankHtml(u) {
+    const r = Game.rank(u), x = u.xp || 0, lo = r ? VET.xp[r - 1] : 0, hi = VET.xp[r];
+    const bonus = r ? ` <span class="muted small">${U.esc(t('rankBonus', Math.round(VET.acc * r * 100), Math.round(VET.sup * r * 100)))}</span>` : '';
+    return `<span class="rank r${r}">${'︿'.repeat(r)}</span> ${U.esc(t('rank' + r))}${bonus}` +
+      (hi ? `<div class="bar gold"><i style="width:${Math.min(100, (x - lo) / (hi - lo) * 100)}%"></i></div>` : '');
+  },
+
   unitHtml(u) {
     const T = UNIT_TYPES[u.t];
-    let h = this.head(unitName(u.t), U.esc(modelName(u)), this.sideTag(u.s));
-    h += `<div class="p-body"><div class="unit-big"><img src="${UnitIcon.get(u.t, Game.look(u.s))}" alt=""><p class="desc">${U.esc(L({ de: T.dd, en: T.ed }))}</p></div>`;
+    let h = this.head(u.part ? t('partisan') : unitName(u.t), U.esc(u.part ? unitName(u.t) : modelName(u)), this.sideTag(u.s));
+    h += `<div class="p-body"><div class="unit-big"><img src="${UnitIcon.get(u.t, Game.look(u.s))}" alt=""><p class="desc">${U.esc(u.part ? t('partisanD') : L({ de: T.dd, en: T.ed }))}</p></div>`;
     if (u.s === Game.me()) h += this.armyHtml([u]);
     const f = u.hp / T.hp;
     h += `<div class="kv"><span>${U.esc(T.men ? t('men') : t('hp'))}</span><div>${T.men ? Math.max(1, Math.ceil(f * T.men)) + ' / ' + T.men : Math.round(f * 100) + '%'}<div class="bar ${f < 0.35 ? 'bad' : f < 0.7 ? 'warn' : ''}"><i style="width:${f * 100}%"></i></div></div>`;
     if (T.cls === 'soft') h += `<span>${U.esc(t('sup'))}</span><div><div class="bar warn"><i style="width:${u.sup}%"></i></div></div>`;
     if (u.air) h += `<span>${U.esc(t('fuel'))}</span><div>${u.air.st === 'ground' ? U.esc(t('parked')) : ''}<div class="bar blue"><i style="width:${u.air.fuel / (T.fuel || 400) * 100}%"></i></div></div>`;
     if (T.cap) h += `<span>${U.esc(t('cargo'))}</span><b>${this.cargoTag(u)}${T.capVeh ? ` <span class="muted small">(${U.esc(t('vehOk'))})</span>` : ''}</b>`;
-    h += `<span>${U.esc(t('kills'))}</span><b>${u.kills}</b></div>`;
+    h += `<span>${U.esc(t('kills'))}</span><b>${u.kills}</b>`;
+    if (T.w.length) h += `<span>${U.esc(t('rank'))}</span><div>${this.rankHtml(u)}</div>`;
+    h += '</div>';
     if (u.nuke) h += `<p class="small warn-line">☢ ${U.esc(t('nukeAboard'))}</p>`;
     if (T.w.length) {
       h += `<h3>${U.esc(t('ammo'))}</h3>`;

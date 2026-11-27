@@ -314,6 +314,17 @@ const Render = {
         ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(sx - s * 0.7, sy + s * 0.7, s * 1.4, 3);
         ctx.fillStyle = pr.def / md > 0.4 ? '#9fd38a' : '#e0a33a'; ctx.fillRect(sx - s * 0.7, sy + s * 0.7, s * 1.4 * pr.def / md, 3);
       }
+      // Occupation (#45): integration arc for own and allied provinces, warning triangle at high resistance.
+      if (pr.occ && Game.allied(pr.o, me) && z > 4) {
+        ctx.beginPath(); ctx.arc(sx, sy, s * 1.02, -Math.PI / 2, -Math.PI / 2 + pr.occ.p * Math.PI * 2);
+        ctx.strokeStyle = 'rgba(150,190,230,0.75)'; ctx.lineWidth = 1.6; ctx.setLineDash([3, 2]); ctx.stroke(); ctx.setLineDash([]);
+        if (pr.occ.r >= 40) {
+          const tx = sx - s * 0.95, ty = sy - s * 0.7;
+          ctx.beginPath(); ctx.moveTo(tx, ty - 5); ctx.lineTo(tx + 5, ty + 4); ctx.lineTo(tx - 5, ty + 4); ctx.closePath();
+          ctx.fillStyle = pr.occ.r >= OCCUPY.warn ? '#e0533a' : '#e0a33a'; ctx.fill();
+          ctx.fillStyle = '#10161c'; ctx.fillRect(tx - 0.7, ty - 2, 1.4, 3.4); ctx.fillRect(tx - 0.7, ty + 2.2, 1.4, 1.2);
+        }
+      }
       if (pr.cap && pr.cap.p > 0) {
         ctx.beginPath(); ctx.arc(sx, sy, s * 0.85, -Math.PI / 2, -Math.PI / 2 + pr.cap.p * Math.PI * 2);
         ctx.strokeStyle = COL[Game.rk(pr.cap.s)].fill; ctx.lineWidth = 3; ctx.stroke();
@@ -576,6 +587,15 @@ const Render = {
         ctx.moveTo(fx + 9, fy - 6); ctx.lineTo(fx + 3, fy); ctx.lineTo(fx + 9, fy + 6);
         ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.lineWidth = 4; ctx.stroke();
         ctx.strokeStyle = '#ff5a3c'; ctx.lineWidth = 2; ctx.stroke();
+      }
+      // Veterans (VET): gold chevrons left of the health bar, one per rank (best unit of the stack).
+      const rkv = c.units.reduce((a, x) => (x.xp ? Math.max(a, Game.rank(x)) : a), 0);
+      if (rkv) {
+        const cx = sx - bw / 2 - 6, cy = by - 3;
+        ctx.beginPath();
+        for (let i = 0; i < rkv; i++) { const y = cy + 2 - i * 3.6; ctx.moveTo(cx - 4, y); ctx.lineTo(cx, y - 3); ctx.lineTo(cx + 4, y); }
+        ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(0,0,0,0.8)'; ctx.lineWidth = 3.5; ctx.stroke();
+        ctx.strokeStyle = rkv === 3 ? '#ffd75a' : '#e0b84a'; ctx.lineWidth = 1.6; ctx.stroke();
       }
       if (n === 1 && u.sup > 20 && T.cls === 'soft') { rr(sx - bw / 2, by + 5, bw * u.sup / 100, 2, 1); ctx.fillStyle = 'rgba(255,214,90,0.9)'; ctx.fill(); }
       if (n > 1) {

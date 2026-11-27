@@ -40,7 +40,7 @@ const SaveDB = {
 };
 
 const Saves = {
-  VERSION: 5,      // save format; older saves are migrated in migrate()
+  VERSION: 9,    // save format; older saves are migrated in migrate()
   AUTO_KEEP: 3,     // rotating autosaves
   index: [],        // [{ id, name, auto, when, country, eBloc, t, diff, prov }], newest first
   useDB: true,
@@ -172,6 +172,15 @@ const Saves = {
     if (S.cside) this.toFactions(S, keys);
     // Format 4 → 5: escalation. Running games keep their rules, so it stays off in older saves.
     S.esc = S.esc || { on: false, t: 0, n: {}, pend: null };
+    // Format 5 → 6: war weariness per country and experience per unit start at zero.
+    for (const sd in S.side) { S.side[sd].ww = S.side[sd].ww || 0; S.side[sd].wwL = S.side[sd].wwL || 0; }
+    for (const u of S.units || []) u.xp = u.xp || 0;
+    // Format 6 → 7: events. Like escalation they stay off in running games from older versions.
+    S.ev = S.ev || { on: false, next: {}, last: {}, pend: null };
+    // Format 7 → 8: missions. They only reward, so running games get them too (the first one shortly after loading).
+    S.mis = S.mis || { on: true, cur: null, next: S.t + 60, last: null, n: 0, ok: 0 };
+    // Format 8 → 9: occupation and resistance. Like escalation it stays off in running games from older versions.
+    S.ocp = S.ocp || { on: false };
     S.v = this.VERSION;
     // Province layout changed since the save was made: map every current province onto the old one of the same
     // country closest to it. Without fingerprints (Alpha 0.1 saves) this is impossible.

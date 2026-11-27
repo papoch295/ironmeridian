@@ -41,6 +41,8 @@ const UI = {
     });
     $('#btnObj').onclick = () => { const o = $('#objBox'); o.hidden = !o.hidden; this.renderObjectives(); if (!o.hidden) this.tutDone('obj'); };
     for (const [id, k] of [['#resM', 'money'], ['#resI', 'industry'], ['#resO', 'oil']]) $(id).innerHTML = `${ICON[k]}<span class="num"><span class="v">0</span><span class="inc"></span></span>`;
+    $('#resW').innerHTML = `${ICON.weary}<span class="num"><span class="v">0 %</span><span class="inc"></span></span>`;
+    $('#resW').onclick = () => { const sd = Game.state && Game.state.side[Game.me()]; if (sd) this.toast(this.wearyTip(sd)); };
     this.applyLang();
     this.wireGameEvents();
   },
@@ -491,8 +493,72 @@ const UI = {
       el.title = s.gross ? t('incTip', U.fmt(s.gross[k]), U.fmt(s.upk[k] || 0)) : '';
       if (!el.onclick) el.onclick = () => { const sd = Game.state && Game.state.side[Game.me()]; if (sd && sd.gross) this.toast(t('incTip', U.fmt(sd.gross[k]), U.fmt(sd.upk[k] || 0)) + ' → ' + (sd.inc[k] < 0 ? '−' : '+') + U.fmt(Math.abs(sd.inc[k])) + t('perMin')); };
     }
+    // War weariness (WEARY): value and the income penalty; amber from the first warning level, red from the second.
+    const ww = Math.round(s.ww || 0), w = $('#resW');
+    w.querySelector('.v').textContent = ww + ' %';
+    w.querySelector('.inc').textContent = ww ? '−' + Math.round(WEARY.inc * ww) + ' % ' + t('income') : t('wearyNone');
+    w.classList.toggle('mid', ww >= WEARY.warn[0] && ww < WEARY.warn[1]);
+    w.classList.toggle('neg', ww >= WEARY.warn[1]);
+    w.title = this.wearyTip(s);
     this.renderTime();
   },
+  // Event decision (#49): title, situation, two answers with their effect and price. Unaffordable answers are greyed
+  // out; the dialog cannot be dismissed without an answer. The game pauses and resumes afterwards if it was running.
+  eventDialog() {
+    const S = Game.state, P = S.ev && S.ev.pend;
+    if (!P || S.over || SelfTest.active) return; // the self test plays an idle player: the free answer applies later
+    const E = Events.LIST[P.id], k = S.player, p = P.ctx.pid !== undefined ? Geo.provinces[P.ctx.pid] : null;
+    const pn = p ? provName(p) : '';
+    const cost = (c) => Object.entries(c).map(([r, v]) => `${ICON[{ m: 'money', i: 'industry', o: 'oil' }[r]]}${U.fmt(v)}`).join(' ');
+    const opts = E.opts.map((o, i) => {
+      const c = o.cost ? o.cost(k, P.ctx) : null, why = Events.why(k, P.id, P.ctx, i), ok = !why;
+      return `<button class="btn ev-opt ${i === 0 ? 'primary' : ''}" data-a="o${i}" ${ok ? '' : 'disabled'}>
+        <b>${U.esc(t('ev_' + P.id + '_' + 'ab'[i]))}</b>
+        <span>${U.esc(t('ev_' + P.id + '_' + 'ab'[i] + 'D', ...o.args(k, P.ctx)))}</span>
+        ${c || why ? `<span class="ev-cost">${c ? cost(c) : ''}${why ? (c ? ' · ' : '') + U.esc(t(why)) : ''}</span>` : ''}</button>`;
+    }).join('');
+    const wasRunning = !S.paused;
+    S.paused = true; this.renderTime();
+    this.evModal = true;
+    Screens.resumeOnClose = false;
+    Screens.modal(`<h2><span class="ev-kind ${E.kind}">${U.esc(t(E.kind === 'eco' ? 'evKindEco' : 'evKindMil'))}</span>${U.esc(t('ev_' + P.id))}</h2>
+      <p>${U.esc(t('ev_' + P.id + '_D', pn))}</p><div class="ev-opts">${opts}</div>`);
+    Sfx.play('alert');
+    if (p) Render.ping(p.x, p.y, 'move');
+    Screens.bindModal({
+      o0: () => this.answerEvent(0, wasRunning),
+      o1: () => this.answerEvent(1, wasRunning),
+    });
+  },
+  answerEvent(i, resume) {
+    if (!Events.choose(i)) return;
+    this.evModal = false;
+    Screens.closeModal();
+    if (resume && Game.state && !Game.state.over) { Game.state.paused = false; this.renderTime(); }
+  },
+  // Counteroffensives against the player's side in the objectives window: gathering (countdown) or attacking.
+  ctrHtml() {
+    const S = Game.state, rows = [];
+    for (const k in S.ai) {
+      const O = S.ai[k].off;
+      if (!O || !O.ctr || O.ph === 'wait' || O.main == null || !Game.hostile(k, S.player) || !Game.allied(S.prov[O.main].o, S.player)) continue;
+      const pn = provName(Geo.provinces[O.main]), who = countryName(Geo.byKey[k]);
+      rows.push(`<p class="vp-hold lose">${U.esc(O.ph === 'gather' ? t('objCtrGather', who, pn, this.clockStr(O.t - S.t)) : t('objCtrAttack', who, pn))}</p>`);
+    }
+    return rows.length ? `<h3 class="obj-sub">${U.esc(t('counter'))}</h3>${rows.join('')}` : '';
+  },
+  // Running event effects of the player for the objectives window.
+  eventsHtml() {
+    const S = Game.state;
+    if (!S.ev || !S.ev.on) return '';
+    const act = Events.active(S.player), strikes = S.prov.map((pr, i) => [pr, i]).filter(([pr]) => pr.o === S.player && pr.strike > S.t);
+    const rows = act.map((m) => `<div class="stat-line"><span>${U.esc(t('evMod_' + m.k))}</span><b class="${m.f < 1 ? 'neg' : ''}">${m.f > 1 ? '+' : '−'}${Math.round(Math.abs(m.f - 1) * 100)} % · ${this.clockStr(m.left)}</b></div>`)
+      .concat(strikes.map(([pr, i]) => `<div class="stat-line"><span>${U.esc(t('evStrikeIn', provName(Geo.provinces[i])))}</span><b class="neg">${this.clockStr(pr.strike - S.t)}</b></div>`));
+    const nx = S.ev.next[S.player];
+    return `<h3 class="obj-sub">${U.esc(t('events'))}</h3>${rows.join('') || `<p class="desc small">${U.esc(t('evNone'))}</p>`}
+      ${nx !== undefined && nx > S.t ? `<p class="desc small">${U.esc(t('evNext', this.clockStr(nx - S.t)))}</p>` : ''}`;
+  },
+  wearyTip(s) { const ww = Math.round(s.ww || 0); return t('wearyTip', ww, Math.round(WEARY.inc * ww)); },
 
   renderTime() {
     const S = Game.state;
@@ -510,6 +576,40 @@ const UI = {
     vt.hidden = !S.vp || !!S.over;
     if (S.vp) { vt.className = S.vp.r; vt.textContent = t(S.vp.r === 'win' ? 'vpTagWin' : 'vpTagLose', this.clockStr(S.vp.t - S.t)); }
     $$('#speedSeg button').forEach((b) => b.classList.toggle('on', !S.paused && +b.dataset.speed === S.speed));
+    this.renderMission();
+  },
+
+  // ---------- Missions (#48) ----------
+  // Short text of the running mission (target, progress), used in the pill under the top bar and in the objectives.
+  missionText(C) {
+    if (C.k === 'destroy') return t('misDestroy_' + C.cls, C.need) + ' (' + C.got + '/' + C.need + ')';
+    return t(C.k === 'capture' ? 'misCapture' : 'misHold', provName(Geo.provinces[C.pid]));
+  },
+  rewardText(C) {
+    const r = Object.entries(C.rew).map(([k, v]) => '+' + U.fmt(v) + ' ' + t({ m: 'money', i: 'industry', o: 'oil' }[k]));
+    return r.concat(t('misRewWeary', C.ww)).join(', ');
+  },
+  // Pill under the top bar: the mission with its countdown; a tap flies to the target and opens the objectives.
+  renderMission() {
+    const S = Game.state, el = $('#misTag'), C = S.mis && S.mis.on && !S.over ? S.mis.cur : null;
+    el.hidden = !C;
+    el.classList.toggle('low', !!C && !!S.vp);
+    if (!C) return;
+    const left = C.t - S.t;
+    el.innerHTML = `${ICON.target}<span>${U.esc(this.missionText(C))}</span><b class="${left < 60 ? 'neg' : ''}">${this.clockStr(left)}</b>`;
+    if (!el.onclick) el.onclick = () => {
+      const c = Game.state.mis && Game.state.mis.cur;
+      if (c && c.pid != null) { const p = Geo.provinces[c.pid]; Render.flyTo(p.x, p.y, Math.max(Render.cam.z, 14)); Render.ping(p.x, p.y, 'move'); }
+      const o = $('#objBox'); o.hidden = false; this.renderObjectives();
+    };
+  },
+  missionHtml() {
+    const S = Game.state, M = S.mis;
+    if (!M || !M.on) return '';
+    const C = M.cur;
+    const body = C ? `<p class="vp-hold">${U.esc(this.missionText(C))} – ${this.clockStr(C.t - S.t)}</p><p class="desc small">${U.esc(t('misReward', this.rewardText(C)))}</p>`
+      : `<p class="desc small">${U.esc(t('misNext', this.clockStr(M.next - S.t)))}</p>`;
+    return `<h3 class="obj-sub">${U.esc(t('mission'))}</h3>${body}<div class="stat-line"><span>${U.esc(t('misDone'))}</span><b>${M.ok || 0} / ${M.n || 0}</b></div>`;
   },
 
   // Seconds as m:ss (countdowns).
@@ -536,7 +636,21 @@ const UI = {
       <div class="stat-line"><span>${U.esc(t('objUnits'))}</span><b>${eu}</b></div>
       <div class="stat-line"><span>${U.esc(t('objYourProv'))}</span><b>${Game.countProv(me)}</b></div>
       <div class="stat-line"><span>${U.esc(t('objYourUnits'))}</span><b>${Game.countUnits(me)}</b></div>
-      <div class="stat-line"><span>${U.esc(t('objAllies'))}</span><b>${allies}</b></div>${this.escHtml()}`;
+      <div class="stat-line"><span>${U.esc(t('objAllies'))}</span><b>${allies}</b></div>${this.missionHtml()}${this.ctrHtml()}${this.wearyHtml()}${this.eventsHtml()}${this.escHtml()}`;
+  },
+
+  // War weariness in the objectives window: own value and the power-weighted average of the hostile countries at war.
+  wearyHtml() {
+    const S = Game.state, own = Math.round(S.side[S.player].ww || 0);
+    let sw = 0, sp = 0;
+    for (const k in S.side) if (Game.act[k] && Game.isFoe(k) && Game.countProv(k)) { const p = Geo.byKey[k].power || 1; sw += (S.side[k].ww || 0) * p; sp += p; }
+    const foe = sp ? Math.round(sw / sp) : 0;
+    const cls = (v) => (v >= WEARY.warn[1] ? 'neg' : v >= WEARY.warn[0] ? 'mid' : '');
+    return `<h3 class="obj-sub">${U.esc(t('weariness'))}</h3>
+      <div class="stat-line"><span>${U.esc(t('objWeary'))}</span><b class="${cls(own)}">${own} %</b></div>
+      <div class="meter weary"><i style="width:${own}%"></i></div>
+      <div class="stat-line"><span>${U.esc(t('objWearyFoe'))}</span><b class="${cls(foe)}">${foe} %</b></div>
+      <p class="desc small">${U.esc(t('objWearyD', Math.round(WEARY.inc * 100)))}</p>`;
   },
 
   // Escalation in the objectives window: own net conquests against the threshold, and a pending entry into the war.
@@ -671,6 +785,20 @@ const UI = {
       Sfx.play('alert');
       if (Render.selProv !== null) Panels.show();
     });
+    // War weariness crossed a warning level (WEARY.warn); veterans: only Veteran and Elite get a log line.
+    Game.on('weary', ({ ww, lv }) => {
+      const txt = t(lv >= 2 ? 'evWeary2' : 'evWeary1', Math.round(ww), Math.round(WEARY.inc * ww));
+      this.toast(txt, lv >= 2 ? 'bad' : 'warn'); this.log(txt, lv >= 2 ? 'bad' : 'warn'); Sfx.play('alert');
+    });
+    // Events (#49): the decision dialog pauses the game; the answer's effect goes to the log.
+    Game.on('eventPend', () => this.eventDialog());
+    Game.on('eventDone', ({ id, i, ctx, res }) => {
+      const p = ctx && ctx.pid !== undefined ? Geo.provinces[ctx.pid] : null;
+      const txt = t('ev_' + id) + ': ' + t('ev_' + id + '_' + 'ab'[i] + 'R' + res, p ? provName(p) : '');
+      this.log(txt, res === 'Hit' ? 'bad' : 'info', p ? p.x : undefined, p ? p.y : undefined);
+      this.renderTop();
+    });
+    Game.on('promoted', ({ u, rank }) => { if (rank >= 2) this.log(t('evPromoted', unitName(u.t), t('rank' + rank)), 'good', u.x, u.y); });
     Game.on('casLost', (u) => this.log(t('evCasLost', unitName(u.t)), 'warn', u.x, u.y));
     Game.on('upkeepShort', (s) => {
       const k = s.inc.m < 0 ? 'm' : 'o', txt = t('evUpkeep', t(k === 'm' ? 'money' : 'oil'), U.fmt(-s.inc[k]));
@@ -742,6 +870,55 @@ const UI = {
     });
     Game.on('aiLanding', ({ k, ev, x, y, pid }) => {
       const msg = t(ev === 'sail' ? 'evLandingSail' : 'evLanding', countryName(Geo.byKey[k]), pName(pid));
+      this.toast(msg, 'bad'); this.log(msg, 'bad', x, y); Sfx.play('alert');
+      Render.ping(x, y, 'attack');
+    });
+    // Counteroffensive (#51): loud warning with countdown when it targets the player's side, a log line for allies.
+    Game.on('ctrWarn', ({ k, pid, x, y, t: sec, n, vet }) => {
+      const S = Game.state, o = S.prov[pid].o;
+      if (Game.hostile(k, S.player) && Game.allied(o, S.player)) {
+        const msg = t(vet ? 'evCtrWarnVet' : 'evCtrWarn', countryName(Geo.byKey[k]), pName(pid), Math.round(sec / 60), n);
+        this.toast(msg, 'bad'); this.log(msg, 'bad', x, y); Sfx.play('alert');
+        Render.ping(x, y, 'attack');
+        this.renderObjectives();
+      } else if (Game.allied(k, S.player)) this.log(t('evCtrAlly', countryName(Geo.byKey[k]), pName(pid)), 'good', x, y);
+    });
+    // Occupation (#45): unrest and uprisings in the player's provinces are loud, uprisings for the player's side good news.
+    Game.on('unrest', ({ pid, side }) => {
+      if (side !== me()) return;
+      const p = Geo.provinces[pid], msg = t('evUnrest', pName(pid));
+      this.toast(msg, 'warn'); this.log(msg, 'warn', p.x, p.y); Render.ping(p.x, p.y, 'attack');
+    });
+    Game.on('uprising', ({ pid, side, home, n }) => {
+      const p = Geo.provinces[pid];
+      Render.dirty = true;
+      if (side === me()) { const msg = t('evUprising', pName(pid), n); this.toast(msg, 'bad'); this.log(msg, 'bad', p.x, p.y); Sfx.play('alert'); Render.ping(p.x, p.y, 'attack'); }
+      else if (home === me()) { const msg = t('evUprisingUs', pName(pid), n); this.toast(msg, 'good'); this.log(msg, 'good', p.x, p.y); }
+      else if (Game.allied(side, me())) this.log(t('evUprising', pName(pid), n), 'warn', p.x, p.y);
+      else if (Game.allied(home, me())) this.log(t('evUprisingFoe', countryName(Geo.byKey[side]), pName(pid)), 'good', p.x, p.y);
+      if (Render.selProv === pid) Panels.show();
+    });
+    Game.on('integrated', ({ pid, side }) => {
+      if (side !== me()) return;
+      const p = Geo.provinces[pid];
+      this.log(t('evIntegrated', pName(pid)), 'good', p.x, p.y); Render.dirty = true;
+    });
+    Game.on('missionNew', (C) => {
+      const p = C.pid != null ? Geo.provinces[C.pid] : null, msg = t('evMisNew', this.missionText(C), Math.round((C.t - C.t0) / 60));
+      this.toast(msg, 'warn'); this.log(msg, 'warn', p ? p.x : undefined, p ? p.y : undefined); Sfx.play('click');
+      if (p) Render.ping(p.x, p.y, 'move');
+      this.renderMission();
+    });
+    Game.on('missionProgress', () => this.renderMission());
+    Game.on('missionEnd', ({ C, ok }) => {
+      const msg = ok ? t('evMisOk', this.missionText(C), this.rewardText(C)) : t('evMisFail', this.missionText(C));
+      this.toast(msg, ok ? 'good' : 'warn'); this.log(msg, ok ? 'good' : 'info'); if (ok) Sfx.play('capture');
+      this.renderTop();
+    });
+    Game.on('ctrAttack', ({ k, pid, x, y }) => {
+      const S = Game.state;
+      if (!Game.hostile(k, S.player) || !Game.allied(S.prov[pid].o, S.player)) return;
+      const msg = t('evCtrAttack', countryName(Geo.byKey[k]), pName(pid));
       this.toast(msg, 'bad'); this.log(msg, 'bad', x, y); Sfx.play('alert');
       Render.ping(x, y, 'attack');
     });

@@ -219,6 +219,297 @@ const SelfTest = {
     } catch (e) { return (e && e.stack) || String(e); }
   },
 
+  // War weariness (WEARY): losses raise it, kills lower it, it cuts income and fades; veterans (VET): experience from
+  // damage, rank bonuses; old saves come back with both at zero.
+  wearyTest() {
+    try {
+      const country = 'DE', foe = BLOCS.find((b) => b.id === 'EU');
+      Game.newGame({ country, mode: 'bloc', enemyBloc: foe.id, difficulty: 'normal', seed: 7 });
+      const S = Game.state, s = S.side[country];
+      S.paused = true;
+      if (s.ww) return 'Kriegsmüdigkeit schon zu Beginn';
+      const inc0 = Game.income(country).m;
+      const mine = S.units.filter((u) => u.s === country), enemy = S.units.find((u) => Game.hostile(u.s, country));
+      for (const u of mine.slice(0, 12)) { Game.lose(u, enemy.s); Game.removeUnit(u); }
+      if (!(s.ww > 0) || s.losses !== 12) return 'Verluste erhöhen die Kriegsmüdigkeit nicht';
+      const inc1 = Game.income(country).m;
+      if (Math.abs(inc1 / inc0 - Game.wearyK(country)) > 1e-6 || inc1 >= inc0) return 'Einkommen sinkt nicht (' + inc0 + ' → ' + inc1 + ')';
+      const w0 = s.ww;
+      Game.lose(enemy, country); Game.removeUnit(enemy);
+      if (!(s.ww < w0)) return 'Abschüsse senken die Kriegsmüdigkeit nicht';
+      Game.weary(country, 200);
+      if (s.ww !== 100 || s.wwL !== WEARY.warn.length) return 'Obergrenze oder Warnstufen falsch';
+      if (Math.abs(Game.wearyK(country) - (1 - WEARY.inc)) > 1e-9) return 'Einkommensabzug bei 100 % falsch';
+      Game.economyTick(10);
+      if (Math.abs(s.ww - (100 - 10 * WEARY.decay)) > 1e-6) return 'Kriegsmüdigkeit baut sich nicht ab';
+      // Veterans: a shooter that destroys enough enemy value climbs the ranks and hits better.
+      const a = S.units.find((u) => u.s === country && UNIT_TYPES[u.t].w.length && UNIT_TYPES[u.t].dom === 'land');
+      const t = S.units.find((u) => Game.hostile(u.s, country) && u.t === a.t) || S.units.find((u) => Game.hostile(u.s, country));
+      if (Game.rank(a)) return 'neue Einheit ist schon erfahren';
+      for (let i = 0; i < 40 && Game.rank(a) < 3; i++) Game.gainXp(a, t, 0.5, i % 2 === 1);
+      if (Game.rank(a) !== 3) return 'keine Elite-Stufe erreicht (xp ' + a.xp + ')';
+      const old = JSON.parse(JSON.stringify(S)); old.v = 5;
+      for (const k in old.side) { delete old.side[k].ww; delete old.side[k].wwL; }
+      for (const u of old.units) delete u.xp;
+      const mig = Saves.migrate({ state: old, keys: Saves.provKeys() });
+      if (!mig || mig.side[country].ww !== 0 || mig.units.some((u) => u.xp !== 0) || mig.v !== Saves.VERSION) return 'alter Spielstand ohne Kriegsmüdigkeit/Erfahrung';
+      return null;
+    } catch (e) { return (e && e.stack) || String(e); }
+  },
+
+  // Events (#49): timing, the player's decision, every answer of every event, modifiers, strike, unanswered
+  // decisions, the switch and old saves.
+  eventTest() {
+    try {
+      const country = 'DE', foe = BLOCS.find((b) => b.id === 'EU');
+      const setup = (events) => { Game.newGame({ country, mode: 'bloc', enemyBloc: foe.id, difficulty: 'normal', seed: 7, events }); Game.state.paused = true; return Game.state; };
+      let S = setup(true);
+      const s = S.side[country];
+      Events.tick();
+      const nx = S.ev.next[country];
+      if (nx === undefined || nx < EVENTS.first || nx > EVENTS.first + EVENTS.spread) return 'erster Termin falsch: ' + nx;
+      // The player's turn: a decision is pending, nothing has happened yet; an answer applies and clears it.
+      S.t = nx; Events.tick();
+      const P = S.ev.pend;
+      if (!P || !Events.LIST[P.id]) return 'keine Entscheidung offen';
+      if (JSON.stringify(JSON.parse(JSON.stringify(S.ev))) !== JSON.stringify(S.ev)) return 'Zustand nicht speicherbar';
+      if (S.ev.next[country] < S.t + EVENTS.every) return 'nächster Termin zu früh';
+      if (!Events.choose(Events.freeOpt(P.id)) || S.ev.pend) return 'Antwort wird nicht angenommen';
+      // By the latest possible first date every AI country at war has had its first event.
+      S.t = EVENTS.first + EVENTS.spread + 1; Events.tick();
+      if (!Object.keys(S.ev.next).some((k) => k !== country && S.ev.last[k])) return 'KI-Länder bekommen keine Ereignisse';
+      // Every answer of every event works where it is possible and charges its price.
+      for (const id in Events.LIST) {
+        for (let i = 0; i < Events.LIST[id].opts.length; i++) {
+          S = setup(true);
+          const sd = S.side[country];
+          sd.m = sd.i = sd.o = 1e6; sd.ww = 40;
+          if (id === 'sanctions') S.prov[S.prov.findIndex((pr) => Game.hostile(pr.o, country))].o = country;
+          const ctx = Events.LIST[id].can(country);
+          if (!ctx) return `Ereignis ${id} nicht möglich`;
+          const o = Events.LIST[id].opts[i], m0 = sd.m, n0 = S.units.length;
+          if (!Events.ok(country, id, ctx, i)) return `${id}/${i} trotz Geld nicht wählbar`;
+          Events.apply(country, id, ctx, i);
+          if (o.cost && Math.abs(sd.m - (m0 - o.cost(country, ctx).m)) > 1e-6) return `${id}/${i} kostet nicht den Preis`;
+          if (o.units && S.units.length <= n0) return `${id}/${i} bringt keine Einheiten`;
+          if (!['m', 'i', 'o'].every((r) => Number.isFinite(sd[r]))) return `${id}/${i} macht die Kasse kaputt`;
+        }
+      }
+      // Too expensive answers cannot be chosen; the free one always can.
+      S = setup(true);
+      S.side[country].m = 0;
+      if (Events.ok(country, 'boom', {}, 0) || !Events.ok(country, 'boom', {}, 1)) return 'Preisprüfung falsch';
+      // Modifiers and strikes change the income and run out.
+      const inc0 = Game.income(country);
+      Events.mod(country, 'inc_m', 0.5, 1);
+      if (Math.abs(Game.income(country).m - inc0.m * 0.5) > 1e-6) return 'Einkommens-Modifikator wirkt nicht';
+      S.t += 61; Events.tick();
+      if (Math.abs(Game.income(country).m - inc0.m) > 1e-6 || S.side[country].mods.length) return 'Modifikator läuft nicht ab';
+      const ctx = Events.LIST.strike.can(country);
+      S.prov[ctx.pid].strike = S.t + 60;
+      if (!(Game.income(country).i < inc0.i)) return 'Streik senkt die Einnahmen nicht';
+      // Unanswered decisions apply the free answer after the answer time.
+      S.ev.pend = { id: 'boom', ctx: {}, t: S.t + EVENTS.answer };
+      S.t += EVENTS.answer; Events.tick();
+      if (S.ev.pend && S.ev.pend.id === 'boom') return 'offene Entscheidung verfällt nicht';
+      // Switch off: nothing happens. Old saves come back with events off.
+      S = setup(false); S.t = 5000; Events.tick();
+      if (S.ev.pend || Object.keys(S.ev.next).length) return 'Ereignisse trotz Schalter aus';
+      const old = JSON.parse(JSON.stringify(S)); delete old.ev; old.v = 6;
+      const mig = Saves.migrate({ state: old, keys: Saves.provKeys() });
+      if (!mig || !mig.ev || mig.ev.on || mig.v !== Saves.VERSION) return 'alter Spielstand ohne Ereignis-Zustand';
+      return null;
+    } catch (e) { return (e && e.stack) || String(e); }
+  },
+
+  // Counteroffensive (#51): an AI country that lost home provinces calls up a reserve, warns, attacks the lost province,
+  // waits for its cooldown; late reserves are veterans; difficulty scales the reserve.
+  counterTest() {
+    try {
+      const country = 'DE', foe = BLOCS.find((b) => b.id === 'EU'), k = 'BY';
+      const setup = (diff) => {
+        Game.newGame({ country, mode: 'bloc', enemyBloc: foe.id, difficulty: diff, seed: 7, events: false });
+        const S = Game.state; S.paused = true;
+        // Hand Belarusian home provinces (not the capital) to the player until enough victory points are lost.
+        const home = Geo.byKey[k].provinces.filter((pid) => Geo.provinces[pid].type !== 'capital');
+        let vp = 0;
+        for (const pid of home) { if (vp >= COUNTER.min + 1) break; S.prov[pid].o = country; vp += PROVINCE_TYPES[Geo.provinces[pid].type].vp; }
+        return S;
+      };
+      const mineOf = (S) => S.prov.map((pr, i) => i).filter((i) => S.prov[i].o === k);
+      let S = setup('normal');
+      const A = AI.st(S, k), O = A.off = { ph: 'wait', t: 0 };
+      if (AI.homeLost(S, k, mineOf(S)).vp < COUNTER.min) return 'Testaufbau: zu wenig verloren';
+      let warn = null;
+      Game.on('ctrWarn', (e) => { if (e.k === k) warn = e; });
+      const n0 = S.units.filter((u) => u.s === k).length;
+      AI.counter(S, DIFFICULTY.normal, k, mineOf(S), A, O, []);
+      if (!O.ctr || O.ph !== 'gather' || S.prov[O.main].o !== country) return 'keine Gegenoffensive geplant';
+      if (!warn || warn.pid !== O.main || warn.t !== COUNTER.warn) return 'keine Vorwarnung';
+      const n1 = S.units.filter((u) => u.s === k).length;
+      if (n1 <= n0 || n1 - n0 > COUNTER.max) return 'Reserve fehlt oder zu groß: ' + (n1 - n0);
+      if (S.units.some((u) => u.s === k && u.xp)) return 'frühe Reserve schon erfahren';
+      if (JSON.stringify(JSON.parse(JSON.stringify(S.ai[k]))) !== JSON.stringify(S.ai[k])) return 'Zustand nicht speicherbar';
+      // Cooldown: no second counteroffensive right away.
+      Object.assign(O, { ph: 'wait', ctr: false });
+      AI.counter(S, DIFFICULTY.normal, k, mineOf(S), A, O, []);
+      if (O.ctr) return 'zweite Gegenoffensive ohne Pause';
+      // After the warning time the attack starts (no superiority check).
+      S = setup('normal');
+      const A2 = AI.st(S, k), O2 = A2.off = { ph: 'wait', t: 1e9 };
+      AI.counter(S, DIFFICULTY.normal, k, mineOf(S), A2, O2, []);
+      const tgt = O2.main;
+      S.paused = false;
+      for (let i = 0; i < (COUNTER.warn + 15) * 10 && O2.ph === 'gather'; i++) Sim.step(0.1);
+      if (O2.ph !== 'attack' || !O2.groups.length || O2.main !== tgt) return 'kein Angriff nach der Vorwarnzeit (' + O2.ph + ')';
+      // Late reserves are veterans; easy brings a smaller reserve than hard.
+      const size = (diff, late) => {
+        const S3 = setup(diff); S3.t = late ? COUNTER.late : 0;
+        const A3 = AI.st(S3, k), O3 = A3.off = { ph: 'wait', t: 1e9 }, b = S3.units.filter((u) => u.s === k).length;
+        AI.counter(S3, DIFFICULTY[diff], k, mineOf(S3), A3, O3, []);
+        const us = S3.units.filter((u) => u.s === k);
+        return { n: us.length - b, vet: us.slice(b).every((u) => Game.rank(u) >= 2) };
+      };
+      const e = size('easy'), h = size('hard'), l = size('normal', true);
+      if (!(e.n < h.n)) return `Schwierigkeit wirkt nicht (leicht ${e.n}, schwer ${h.n})`;
+      if (!l.vet) return 'späte Reserve ohne Veteranen';
+      return null;
+    } catch (e) { return (e && e.stack) || String(e); }
+  },
+
+  // Missions (#48): first mission on time, capture / hold / destroy succeed and fail correctly, rewards are paid
+  // only on success, kills count only when they fit, the switch, old saves.
+  missionTest() {
+    try {
+      const country = 'DE', foe = BLOCS.find((b) => b.id === 'EU');
+      const setup = (missions) => { Game.newGame({ country, mode: 'bloc', enemyBloc: foe.id, difficulty: 'normal', seed: 7, events: false, missions }); Game.state.paused = true; return Game.state; };
+      let S = setup(true);
+      const M = S.mis, s = S.side[country];
+      Missions.tick();
+      if (M.cur) return 'Mission vor dem ersten Termin';
+      S.t = MISSIONS.first; Missions.tick();
+      if (!M.cur || !M.cur.k || !(M.cur.t > S.t)) return 'keine erste Mission';
+      if (JSON.stringify(JSON.parse(JSON.stringify(M))) !== JSON.stringify(M)) return 'Zustand nicht speicherbar';
+      const run = (C) => { M.cur = Object.assign({ t0: S.t, rew: { m: 100 }, ww: 3 }, C); };
+      // Capture: success when the province is ours (reward paid), failure after the deadline (nothing paid).
+      const cp = Missions.captureTarget(S);
+      if (cp === null || !Game.hostile(country, S.prov[cp].o)) return 'kein Eroberungsziel';
+      run({ k: 'capture', pid: cp, t: S.t + 600 });
+      const m0 = s.m, n0 = M.n;
+      S.prov[cp].o = country; Missions.tick();
+      if (M.cur || M.ok !== 1 || M.n !== n0 + 1 || s.m !== m0 + 100 || !(M.next > S.t)) return 'Eroberung wird nicht belohnt';
+      const cp2 = Missions.captureTarget(S);
+      run({ k: 'capture', pid: cp2, t: S.t + 1 });
+      const m1 = s.m; S.t += 2; Missions.tick();
+      if (M.cur || M.ok !== 1 || s.m !== m1) return 'verfehlte Eroberung wird belohnt oder bleibt offen';
+      // Hold: success after the time, failure as soon as the province is lost.
+      const hp = Missions.holdTarget(S);
+      if (hp === null || !Game.allied(S.prov[hp].o, country)) return 'kein Halteziel';
+      run({ k: 'hold', pid: hp, t: S.t + 10 });
+      Missions.tick();
+      if (!M.cur) return 'Halten endet zu früh';
+      S.t += 10; Missions.tick();
+      if (M.cur || M.ok !== 2) return 'gehaltene Provinz wird nicht belohnt';
+      run({ k: 'hold', pid: hp, t: S.t + 100 });
+      const enemyK = Object.keys(S.side).find((k) => Game.hostile(country, k) && Game.countProv(k));
+      const hpO = S.prov[hp].o;
+      S.prov[hp].o = enemyK; Missions.tick();
+      if (M.cur || M.ok !== 2) return 'verlorene Provinz beendet die Mission nicht';
+      S.prov[hp].o = hpO;
+      // Destroy: only fitting kills by the player's units count.
+      run({ k: 'destroy', cls: 'armor', need: 2, got: 0, t: S.t + 600 });
+      const shooter = S.units.find((u) => u.s === country);
+      const ally = S.units.find((u) => u.s !== country && Game.allied(u.s, country));
+      const veh = S.units.filter((u) => Game.hostile(country, u.s) && Missions.fits('armor', u));
+      const soft = S.units.find((u) => Game.hostile(country, u.s) && UNIT_TYPES[u.t].cls === 'soft');
+      if (veh.length < 3 || !soft) return 'Testaufbau: zu wenige Feindeinheiten';
+      Sim.kill(soft, shooter);
+      if (ally) Sim.kill(veh[2], ally);
+      if (M.cur.got !== 0) return 'unpassende Abschüsse zählen';
+      Sim.kill(veh[0], shooter); Sim.kill(veh[1], shooter); Missions.tick();
+      if (M.cur || M.ok !== 3) return 'Vernichtung wird nicht erkannt';
+      // Switch off; old saves get missions.
+      S = setup(false); S.t = 5000; Missions.tick();
+      if (S.mis.cur) return 'Mission trotz Schalter aus';
+      const old = JSON.parse(JSON.stringify(S)); delete old.mis; old.v = 7;
+      const mig = Saves.migrate({ state: old, keys: Saves.provKeys() });
+      if (!mig || !mig.mis || !mig.mis.on || mig.v !== Saves.VERSION) return 'alter Spielstand ohne Missionen';
+      return null;
+    } catch (e) { return (e && e.stack) || String(e); }
+  },
+
+  // Occupation (#45): start of the occupation, income, resistance without garrison, integration with one, uprising
+  // with partisans (no upkeep, no command limit), liberation, AI garrisons, the switch, old saves.
+  occupyTest() {
+    try {
+      const country = 'DE', foe = BLOCS.find((b) => b.id === 'EU'), k = 'BY';
+      const setup = (occupation) => { Game.newGame({ country, mode: 'bloc', enemyBloc: foe.id, difficulty: 'normal', seed: 7, events: false, missions: false, occupation }); Game.state.paused = true; return Game.state; };
+      const rehash = (S) => { Game.hash.clear(); for (const u of S.units) if (!u.inside) Game.hash.insert(u); };
+      const clear = (S, pid) => { const p = Geo.provinces[pid]; for (const u of S.units.slice()) if (U.dist(u.x, u.y, p.x, p.y) < 1.2) Game.removeUnit(u); rehash(S); };
+      let S = setup(true);
+      const home = Geo.byKey[k].provinces.filter((pid) => Geo.provinces[pid].type !== 'capital');
+      if (home.length < 2) return 'Testaufbau: zu wenige Provinzen';
+      const [a, b] = home, pr = S.prov[a];
+      clear(S, a);
+      Sim.capture(a, country);
+      if (!pr.occ || pr.occ.h !== k || pr.occ.p !== 0 || pr.occ.r !== OCCUPY.init) return 'Besatzung beginnt nicht';
+      if (Occupy.incK(pr) !== OCCUPY.start) return 'besetzte Provinz bringt volle Einnahmen';
+      if (JSON.stringify(JSON.parse(JSON.stringify(pr.occ))) !== JSON.stringify(pr.occ)) return 'Zustand nicht speicherbar';
+      // Without a garrison: no integration, resistance grows.
+      Occupy.tick(60);
+      if (pr.occ.p !== 0 || Math.abs(pr.occ.r - (OCCUPY.init + OCCUPY.rise)) > 0.01) return 'Widerstand wächst ohne Garnison nicht richtig';
+      // One infantry squad is a full garrison: integration advances, resistance falls.
+      const g = Game.spawn('inf', country, Geo.provinces[a].x, Geo.provinces[a].y); rehash(S);
+      if (Occupy.garrison(a) !== 2) return 'Infanterie zählt nicht doppelt';
+      const r0 = pr.occ.r; Occupy.tick(60);
+      if (Math.abs(pr.occ.p - 60 / OCCUPY.time) > 1e-6 || !(pr.occ.r < r0)) return 'Garnison gliedert nicht ein';
+      let integ = null; Game.on('integrated', (e) => { integ = e; });
+      pr.occ.p = 0.999; Occupy.tick(10);
+      if (pr.occ || !integ || integ.pid !== a) return 'Eingliederung endet nicht';
+      if (Occupy.incK(pr) !== 1) return 'eingegliederte Provinz bringt nicht alles';
+      Game.removeUnit(g);
+      // Uprising: partisans of the home country, guard post overrun, no upkeep, no command limit.
+      clear(S, b);
+      Sim.capture(b, country);
+      const pb = S.prov[b];
+      Game.cmdDirty(); const cmd0 = Game.cmd(k).used, upk0 = (Game.upkeepAll()[k] || { m: 0 }).m, n0 = S.units.filter((u) => u.s === k).length;
+      let up = null, warn = null; Game.on('uprising', (e) => { up = e; }); Game.on('unrest', (e) => { if (e.pid === b) warn = e; });
+      pb.occ.r = 99; Occupy.tick(5);
+      const parts = S.units.filter((u) => u.s === k && u.part);
+      if (!warn) return 'keine Warnung vor dem Aufstand';
+      if (!up || up.pid !== b || !parts.length || S.units.filter((u) => u.s === k).length !== n0 + parts.length) return 'kein Aufstand';
+      if (pb.def !== 0 || pb.occ.r !== OCCUPY.after) return 'Aufstand setzt Provinz nicht zurück';
+      Game.cmdDirty();
+      if (Game.cmd(k).used !== cmd0 || Math.abs((Game.upkeepAll()[k] || { m: 0 }).m - upk0) > 1e-6) return 'Partisanen kosten Unterhalt oder Kommandolimit';
+      if (!parts.every((u) => u.ord && u.ord.k === 'amove')) return 'Partisanen greifen nicht an';
+      // Liberation by the home country ends the occupation.
+      Sim.capture(b, k);
+      if (pb.occ) return 'Befreiung beendet die Besatzung nicht';
+      // AI garrison: Belarus takes a German province and leaves an infantry squad there.
+      const de = Geo.byKey[country].provinces.find((pid) => Geo.provinces[pid].type !== 'capital');
+      clear(S, de);
+      Sim.capture(de, k);
+      if (!S.prov[de].occ || S.prov[de].occ.h !== country) return 'KI-Eroberung wird nicht besetzt';
+      const p = Geo.provinces[de], inf = Game.spawn('inf', k, p.x + 1.5, p.y);
+      rehash(S);
+      const A = AI.st(S, k), used = new Set(), land = S.units.filter((u) => u.s === k && UNIT_TYPES[u.t].dom === 'land' && !u.inside);
+      const mine = S.prov.map((x, i) => i).filter((i) => S.prov[i].o === k);
+      AI.garrison(S, k, mine, land, used, A, { ph: 'wait' });
+      if (!A.gar || !A.gar[de] || !A.gar[de].length || !used.has(A.gar[de][0])) return 'KI stellt keine Garnison';
+      const gu = Game.unit(A.gar[de][0]);
+      if (UNIT_TYPES[gu.t].cls !== 'soft' || !gu.ord || gu.ord.ai !== 'gar') return 'KI-Garnison falsch gewählt';
+      if (gu !== inf && U.dist(gu.x, gu.y, p.x, p.y) > U.dist(inf.x, inf.y, p.x, p.y)) return 'KI-Garnison nicht die nächste Infanterie';
+      // Switch off; old saves keep their rules.
+      S = setup(false);
+      clear(S, a); Sim.capture(a, country);
+      if (S.prov[a].occ) return 'Besatzung trotz Schalter aus';
+      const old = JSON.parse(JSON.stringify(S)); delete old.ocp; old.v = 8;
+      const mig = Saves.migrate({ state: old, keys: Saves.provKeys() });
+      if (!mig || !mig.ocp || mig.ocp.on || mig.v !== Saves.VERSION) return 'alter Spielstand falsch übernommen';
+      return null;
+    } catch (e) { return (e && e.stack) || String(e); }
+  },
+
   // Army control: target strength, refill, leading several armies, merging, standing orders, old saves.
   armyTest() {
     try {
@@ -371,6 +662,21 @@ const SelfTest = {
     const esc = this.escTest();
     this.log(esc ? 'FEHL Eskalation: ' + esc : 'OK   Eskalation: Vorwarnung, Kriegseintritt, Abbruch, Schalter, alter Spielstand');
     allOk = allOk && !esc;
+    const ww = this.wearyTest();
+    this.log(ww ? 'FEHL Kriegsmüdigkeit/Veteranen: ' + ww : 'OK   Kriegsmüdigkeit, Einkommen, Abbau, Veteranen-Stufen, alter Spielstand');
+    allOk = allOk && !ww;
+    const ev = this.eventTest();
+    this.log(ev ? 'FEHL Ereignisse: ' + ev : 'OK   Ereignisse: Termine, Entscheidung, alle Antworten, Folgen, Schalter, alter Spielstand');
+    allOk = allOk && !ev;
+    const ctr = this.counterTest();
+    this.log(ctr ? 'FEHL Gegenoffensive: ' + ctr : 'OK   Gegenoffensive: Reserve, Vorwarnung, Angriff, Pause, Veteranen, Schwierigkeit');
+    allOk = allOk && !ctr;
+    const mis = this.missionTest();
+    this.log(mis ? 'FEHL Missionen: ' + mis : 'OK   Missionen: Termin, Erobern, Halten, Vernichten, Belohnung, Schalter, alter Spielstand');
+    allOk = allOk && !mis;
+    const ocp = this.occupyTest();
+    this.log(ocp ? 'FEHL Besatzung: ' + ocp : 'OK   Besatzung: Einnahmen, Widerstand, Garnison, Eingliederung, Aufstand, Befreiung, KI-Garnison, Schalter, alter Spielstand');
+    allOk = allOk && !ocp;
     this.active = false;
     window.SELFTEST = { ok: allOk, results: this.results };
     this.log(allOk ? 'ERGEBNIS: alles in Ordnung' : 'ERGEBNIS: Probleme gefunden');

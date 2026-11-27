@@ -203,6 +203,40 @@ const VICTORY = { win: 0.7, world: 0.25, lose: 0.3, hold: 60 };
 // of a joining country, because neutral countries save money all game long.
 const ESCALATION = { gain: 12, step: 10, reach: 25, cancel: 0.75, pow: 1.2, forces: 0.6, cash: 2 };
 
+// War weariness of every country (0–100, Beta 2, #47). Lost units add 100 points per `loss` × the country's size
+// (1500 + 300 × power, like the starting money) in unit value (money + industry); destroyed enemy value lowers it by
+// `kill` times as much. A lost province adds `lost` × its victory points, a conquered one removes `won` × them; it
+// fades by `decay` points per minute. Income is reduced by up to `inc` (at 100), warnings for the player at `warn`.
+const WEARY = { loss: 10, kill: 0.4, lost: 3, won: 2, decay: 1.2, inc: 0.2, warn: [50, 80] };
+
+// Veterans (Beta 2, #50): experience = destroyed enemy share, weighted by value (0.5–2 × own value) plus `kill` per
+// kill; area weapons (artillery, rockets, bombs) earn only `aoe` of it. Ranks at `xp` (Experienced, Veteran, Elite)
+// give +`acc` accuracy and take −`sup` suppression per rank.
+// Counteroffensives (Beta 2, #51, AI.counter): an AI country that has lost at least `min` victory points of its home
+// provinces calls up a reserve of `per` units per lost point (× DIFFICULTY.ctr, at most `max`) and attacks to retake
+// them after a warning of `warn` seconds. From `late` seconds on the reserve brings heavy weapons and comes as veterans.
+const COUNTER = { min: 2, per: 1, max: 10, warn: 120, late: 1800, pool: 0.5 };
+
+// Missions (Beta 2, #48, js/core/missions.js): the first one at `first` seconds, then `pause` to 2 × `pause` seconds after
+// the previous one ended; time limits per kind, `reach` = how far from own territory a capture target may lie, `threat` =
+// radius for enemy troops that make an own province 'threatened'; `ww` = war weariness removed on success.
+const MISSIONS = { first: 180, pause: 60, reach: 6, threat: 2.5, time: { capture: 600, hold: 480, destroy: 600 }, ww: { capture: 8, hold: 5, destroy: 5 } };
+
+// Occupation and resistance (Beta 2, #45, js/core/occupation.js): a conquered province yields `start` of its income and
+// rises to full within `time` seconds while a garrison of `need` points (land units within `r` of the centre, infantry
+// double) holds it; a weaker garrison integrates at `weak` pace. Resistance starts at `init`, grows by `rise` points per
+// minute without a garrison (× `capital` in capitals, × `weakRise` with a weak one) and falls by `fall` with a full one.
+// Warning at `warn`; at 100 partisans rise (n[0] / 2 / n[1] infantry by victory points, `hp` of full strength), the
+// resistance drops to `after`. Partisans need no upkeep and do not count against the command limit.
+const OCCUPY = { start: 0.25, time: 600, r: 0.8, need: 2, weak: 0.5, init: 20, rise: 25, capital: 1.5, weakRise: 0.4, fall: 20, warn: 70, after: 30, n: [1, 3], hp: 0.7 };
+
+// Events (Beta 2, #49, js/core/events.js): the first one `first` to `first + spread` seconds after a country enters
+// the war, then every `every` to `every + spread` seconds; the player has `answer` seconds before the free answer
+// applies on its own (only without the dialog).
+const EVENTS = { first: 300, every: 360, spread: 180, answer: 120 };
+
+const VET = { xp: [1.2, 3, 6], kill: 0.25, aoe: 0.4, acc: 0.1, sup: 0.1 };
+
 // Support effects of the Beta 2 units: accuracy factor for guided missiles fired into a hostile jamming area (jam),
 // for aircraft firing air-to-air inside a friendly AWACS radius, and for land units near their command post (hq);
 // hqSup = extra suppression recovery per second there, hqShock = suppression when the command post is destroyed,
