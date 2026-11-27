@@ -260,6 +260,7 @@ const Render = {
     this.drawSites(ctx, vb, S);
     if (this.fog) this.drawFog(ctx, S);
     this.drawFallout(ctx, S);
+    this.drawSupply(ctx, S);
     this.drawRanges(ctx, S);
     this.drawOrders(ctx, S);
     this.drawUnits(ctx, vb, S);
@@ -388,6 +389,24 @@ const Render = {
       return us().filter((u) => u.air && (m !== 'nuke' || UNIT_TYPES[u.t].w.includes('bombs'))).map((u) => { const h = Game.airHome(u); return { x: h.x, y: h.y, r: Game.airReach(u) }; });
     }
     return [];
+  },
+
+  // Supply lines (#46): while own ground troops are selected, the area the player's supply network reaches is tinted
+  // (drawn solid into an offscreen canvas first, so overlapping circles do not add up).
+  drawSupply(ctx, S) {
+    if (UI.mode || !this.selection.size) return;
+    const tm = Game.team(S.player), ls = Supply.list[tm];
+    if (!ls || !UI.selUnits().some((u) => u.s === S.player && UNIT_TYPES[u.t].dom === 'land')) return;
+    const cv = ctx.canvas, c = this.supC || (this.supC = document.createElement('canvas'));
+    if (c.width !== cv.width || c.height !== cv.height) { c.width = cv.width; c.height = cv.height; }
+    const g = c.getContext('2d'), z = this.cam.z, dpr = this.dpr, W = this.w, H = this.h;
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, c.width, c.height);
+    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.fillStyle = '#000';
+    const disc = (x, y, r) => { const [sx, sy] = this.toScreen(x, y), R = r * z; if (sx + R < 0 || sy + R < 0 || sx - R > W || sy - R > H) return; g.beginPath(); g.arc(sx, sy, R, 0, Math.PI * 2); g.fill(); };
+    for (const pid of ls) disc(Geo.provinces[pid].x, Geo.provinces[pid].y, SUPPLY.r);
+    for (const k of Supply.trucks[tm] || []) disc(k.x, k.y, SUPPLY.truck);
+    g.globalCompositeOperation = 'source-in'; g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = 'rgb(120,220,160)'; g.fillRect(0, 0, c.width, c.height);
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 0.12; ctx.drawImage(c, 0, 0); ctx.restore();
   },
 
   drawRanges(ctx, S) {
@@ -587,6 +606,13 @@ const Render = {
         ctx.moveTo(fx + 9, fy - 6); ctx.lineTo(fx + 3, fy); ctx.lineTo(fx + 9, fy + 6);
         ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.lineWidth = 4; ctx.stroke();
         ctx.strokeStyle = '#ff5a3c'; ctx.lineWidth = 2; ctx.stroke();
+      }
+      // Supply lines (#46): amber crate with a slash right of the health bar when part of the stack is cut off.
+      if (T.dom === 'land' && c.units.some((x) => x.nos)) {
+        const qx = sx + bw / 2 + 7, qy = by - 1;
+        ctx.fillStyle = 'rgba(0,0,0,0.75)'; ctx.fillRect(qx - 5, qy - 5, 10, 9);
+        ctx.fillStyle = '#e0a33a'; ctx.fillRect(qx - 4, qy - 4, 8, 7);
+        ctx.strokeStyle = '#3a1608'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(qx - 4, qy + 3); ctx.lineTo(qx + 4, qy - 4); ctx.stroke();
       }
       // Veterans (VET): gold chevrons left of the health bar, one per rank (best unit of the stack).
       const rkv = c.units.reduce((a, x) => (x.xp ? Math.max(a, Game.rank(x)) : a), 0);

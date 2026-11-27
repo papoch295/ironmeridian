@@ -248,7 +248,7 @@ Vorschläge (bitte bei F3 auswählen):
 | 43 | **Technologiebaum** (z. B. 4 Zweige × 5 Stufen: Panzer, Luft, See, Raketen/Elektronik) – ✔ 27. Nov. (Beta 2) | neue Einheiten und Stufen im späten Spiel, langfristige Ziele | P1 |
 | 44 | **Eskalation:** Weitere Länder treten nach Ereignissen in den Krieg ein (gegen den Stärksten) – ✔ 11. Nov. (Beta 2): ab 12 netto eroberten Siegpunkten, mit Vorwarnung, Schalter im Setup | Neue Gegner, wenn man zu stark wird | P1 |
 | 45 | **Besatzung und Widerstand:** eroberte Provinzen bringen anfangs wenig, Aufstände/Partisanen, Garnison nötig – ✔ 27. Nov. (Beta 2) | Erobern kostet etwas, schnelles Durchrollen wird gebremst | P1 |
-| 46 | **Nachschublinien:** Armeen weit weg von Depots/Häfen verlieren Munition und Kampfkraft | Planung statt Spam, Fronten statt Blobs | P2 |
+| 46 | **Nachschublinien:** Armeen weit weg von Depots/Häfen verlieren Munition und Kampfkraft – ✔ 27. Nov. (Beta 2) | Planung statt Spam, Fronten statt Blobs | P2 |
 | 47 | **Kriegsmüdigkeit / Moral der Nation:** hohe Verluste senken Einkommen, Siege heben es – ✔ 12. Nov. (Beta 2): 0–100 % je Land, bis −20 % Einnahmen, Warnungen bei 50/80 % | Verluste haben Folgen | P2 |
 | 48 | **Missionen und Ziele** während der Partie (Hafen X halten, Hauptstadt in 20 min, Konvoi schützen) mit Belohnungen – ✔ 12. Nov. (Beta 2): Erobern, Halten, Vernichten; immer eine aktive Mission, nur Belohnung | ständig kurzfristige Ziele | P1 |
 | 49 | **Ereignisse:** Wetter, Sanktionen, Ölkrise, Putsch, Waffenlieferung, Atomalarm – ✔ 12. Nov. (Beta 2): 8 Ereignisse aus Wirtschaft und Militär mit je zwei Antworten; Wetter und Politik offen | Abwechslung, Entscheidungen | P2 |
@@ -451,7 +451,7 @@ Testpartien mit den neuen Einheiten (6 × 120 min, KI gegen KI): stabil; der Kam
 | **Zuerst: Transport** (Notiz 5. Nov.) – ✔ auf Branch `beta2-transport` | Transport mit Flugzeug/Helikopter weiter vereinfachen; bessere UI, um einzelne Flugzeuge/Helikopter zu unterscheiden (voll/leer, welche Truppen an Bord); mehr Kapazität für alle Transporte (Land, Luft, Wasser) | aus Notiz 5. Nov. |
 | Regiment-Steuerung – ✔ 6. Nov. auf Branch `beta2-transport` | Mehrere Armeen gemeinsam führen, Zusammenlegen, Soll-Bestand mit Anzeige der Lücken, Auffrischen, Daueraufträge, Unterhalt-Warnung | Notiz 5. Nov., #71, #72 |
 | Taktik ausbauen – ✔ 7. Nov. auf Branch `beta2-transport` | Kommandolimit, teurere schwere Einheiten, KI-Frontabschnitte, echte Umfassung, Flanken- und Rückenbonus, Städte als Verteidigung | #61–#66 |
-| **Jetzt: Spieltiefe** (seit 11. Nov.) | ✔ **Eskalation** (11. Nov.), ✔ **Kriegsmüdigkeit** (#47) und **Veteranen** (#50), ✔ **Ereignisse** (#49), ✔ **Gegenoffensiven** (#51), ✔ **Missionen** (#48) (12. Nov.), ✔ **Besatzung und Widerstand** (#45) und ✔ **Technologiebaum** (#43) (27. Nov.). Danach in dieser Reihenfolge (Entscheidung 11. Nov.): Nachschublinien (#46), zuletzt Automatisierung und Generäle (#53) | #43–#51, #53 |
+| **Jetzt: Spieltiefe** (seit 11. Nov.) | ✔ **Eskalation** (11. Nov.), ✔ **Kriegsmüdigkeit** (#47) und **Veteranen** (#50), ✔ **Ereignisse** (#49), ✔ **Gegenoffensiven** (#51), ✔ **Missionen** (#48) (12. Nov.), ✔ **Besatzung und Widerstand** (#45), ✔ **Technologiebaum** (#43) und ✔ **Nachschublinien** (#46) (27. Nov.). Als Letztes dieses Blocks (Entscheidung 11. Nov.): Automatisierung und Generäle (#53) | #43–#51, #53 |
 | Diplomatie & Spionage | Krieg/Frieden/Bündnis, Spionage deckt KI-Angriffsmuster auf, Geheimdienstzentrale | #54, #16, 3.2 |
 | Optik | Luftfahrzeuge, Schiffe und Infanterie im Referenzstil, Gefechtseffekte, Menüs | #32, #33, #35 |
 | Bedienung | strategische Übersicht (Frontlinien, Armeepfeile), Ereignis-Meldungen, ausführliches Tutorial (Armee-Befehle sind in Beta 1 als #68 enthalten) | #22, #23, #25, #29–#31 |
@@ -529,6 +529,21 @@ Platz, blockiert die Produktion nicht), ein Zweig nur in einem Zentrum. Das Fors
 Stufe / höchste Feindstufe). Messung untätiger Spieler (Deutschland gegen Eurasien, 40 min): Russland erreicht auf Leicht
 2/2/1/1, auf Normal 4/3/1/1, auf Schwer 5/5/3/5; kleine Länder forschen kaum. Eigenes Bündnis hält 16–18 (Normal), 21 (Leicht),
 19 (Schwer) Provinzen. Spielstand-Format 10 (alte Stände starten bei Stufe 0). Selbsttest um einen eigenen Block erweitert.
+
+**Nachtrag 27. Nov. (Nachschublinien):** `js/core/supply.js`, Werte in `SUPPLY` (`units.js`). Entscheidung 27. Nov.:
+Versorgungsnetz mit Kesseln, schleichende Schwächung statt Verlusten, Reichweite etwa 1,5 Provinzen, Warnsymbol und
+Kartenebene. Alle 2 s bekommt jedes Bündnis im Krieg ein Netz: Quellen sind Hauptstädte, Hafenstädte, Provinzen mit Werft
+und die Küstenprovinzen des eigenen Heimatlands (Exklaven wie Kaliningrad und Inseln, über See versorgt); von dort breitet
+es sich über benachbarte Provinzen des Bündnisses aus (Nachbarschaft aus dem Landraster, einmal berechnet, 20 ms).
+Bodentruppen sind versorgt in einer Netzprovinz, bis 2,7 Karteneinheiten (~300 km) davon oder bis 1,5 neben einem
+versorgten Versorgungs-LKW. Ohne Nachschub: keine Munition, keine Heilung, Feuerkraft sinkt in 3 Minuten auf 60 % und
+erholt sich viermal so schnell. Luft, See, eingeschiffte Truppen und Partisanen sind ausgenommen. Die KI meidet Ziele
+außerhalb ihrer Reichweite (Aufschlag in `AI.pickTarget`). Anzeige: Kisten-Symbol am Einheitensymbol, grün getönter
+Versorgungsbereich bei ausgewählten Bodentruppen, Meldung je Armee (höchstens alle 30 s), Zeile im Einheitenfenster.
+Messung untätiger Spieler (Deutschland gegen Eurasien, 40 min): eigenes Bündnis hält 22 (Leicht), 16–19 (Normal),
+16 (Schwer) Provinzen; im Schnitt sind 1–3 % der feindlichen Bodentruppen abgeschnitten (Nachzügler gescheiterter
+Angriffe), Netzberechnung 0,1–0,2 ms. Kein neues Spielstand-Format (das Netz wird neu berechnet). Selbsttest um einen
+eigenen Block erweitert, ohne Fehler.
 
 ---
 

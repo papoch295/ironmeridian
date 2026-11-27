@@ -239,6 +239,12 @@ const TECH = { max: 5, branches: ['land', 'air', 'sea', 'msl'], cost: { m: [150,
   atk: 0.04, def: 0.03, msl: 0.08, vis: 0.04,
   lock: { tbm: 'land', sam2: 'land', sjet: 'air', bomber: 'air', cv: 'sea', ssbn: 'sea', icbm: 'msl', nuke: 'msl' } };
 
+// Supply lines (Beta 2, #46, js/core/supply.js): capitals and ports feed a network over the connected provinces of a team.
+// Ground units within `r` of a networked province (about 1.5 provinces) or within `truck` of a supplied supply truck are
+// supplied; the network is rebuilt every `every` seconds. Cut off, firepower sinks over `fade` seconds by up to `loss`
+// (no ammunition, no healing); with supply again it recovers `rec` times as fast.
+const SUPPLY = { r: 2.7, truck: 1.5, every: 2, fade: 180, loss: 0.4, rec: 4 };
+
 // Events (Beta 2, #49, js/core/events.js): the first one `first` to `first + spread` seconds after a country enters
 // the war, then every `every` to `every + spread` seconds; the player has `answer` seconds before the free answer
 // applies on its own (only without the dialog).

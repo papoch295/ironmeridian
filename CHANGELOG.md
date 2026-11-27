@@ -17,6 +17,12 @@
   Spieler und KI gleich; jeder Eintritt hebt die Schwelle um 10. Schalter im Setup (Standard an), Stand im Ziele-Fenster.
   Spielstand-Format 5 (ältere Stände laufen ohne Eskalation weiter), Selbsttest um einen Eskalations-Test erweitert.
 
+- **Nachschublinien (#46):** Hauptstädte, Häfen und die eigene Küste versorgen über zusammenhängende Provinzen des
+  Bündnisses; eingekesselte Provinzen versorgen nicht mehr. Bodentruppen weiter als etwa 300 km vom Netz (oder abseits
+  eines Versorgungs-LKW) bekommen keine Munition und Heilung, ihre Feuerkraft sinkt in 3 Minuten auf 60 %. Kisten-Symbol
+  an abgeschnittenen Einheiten, Versorgungsbereich auf der Karte bei Auswahl, Meldung je Armee. Die KI meidet Ziele
+  außerhalb ihrer Reichweite. Selbsttest um einen Nachschub-Test erweitert.
+
 - **Technologiebaum (#43):** Vier Zweige (Landstreitkräfte, Luftwaffe, Marine, Raketen & Elektronik) mit je fünf Stufen,
   erforscht im Forschungszentrum mit Geld und Industrie. Jede Stufe stärkt die Einheiten ihres Zweigs (Raketen & Elektronik:
   Raketenschaden und Sichtweite), Stufe 5 schaltet die Spitzeneinheiten frei (Raketenartillerie, weitreichende Flugabwehr,

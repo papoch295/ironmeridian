@@ -907,6 +907,19 @@ const UI = {
       else if (Game.allied(home, me())) this.log(t('evUprisingFoe', countryName(Geo.byKey[side]), pName(pid)), 'good', p.x, p.y);
       if (Render.selProv === pid) Panels.show();
     });
+    // Supply lines (#46): the player hears when an army (or loose units) lose supply, at most every 30 s per army.
+    Game.on('supplyLost', (us) => {
+      const S = Game.state, G = this.groups(), seen = new Set();
+      this._supT = this._supT || {};
+      for (const u of us) {
+        const g = Object.keys(G).find((k) => G[k].ids.includes(u.id)) || '-';
+        if (seen.has(g) || S.t < (this._supT[g] || 0)) continue;
+        seen.add(g); this._supT[g] = S.t + 30;
+        const n = us.filter((x) => (Object.keys(G).find((k) => G[k].ids.includes(x.id)) || '-') === g).length;
+        const msg = g !== '-' ? t('evSupplyArmy', g) : t('evSupplyUnits', n);
+        this.toast(msg, 'warn'); this.log(msg, 'warn', u.x, u.y);
+      }
+    });
     // Technology (#43): finished research of the player; the last level names what it unlocks.
     Game.on('tech', ({ side, b, lvl, pid }) => {
       if (side !== me()) return;

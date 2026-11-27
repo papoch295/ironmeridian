@@ -566,6 +566,74 @@ const SelfTest = {
     } catch (e) { return (e && e.stack) || String(e); }
   },
 
+  // Supply lines (#46): network from capitals/ports, encirclement, units far from the network, supply trucks,
+  // loss and recovery of firepower, no ammunition without supply, partisans exempt.
+  supplyTest() {
+    try {
+      const country = 'DE', foe = BLOCS.find((b) => b.id === 'EU');
+      Game.newGame({ country, mode: 'bloc', enemyBloc: foe.id, difficulty: 'normal', seed: 7, events: false, missions: false });
+      const S = Game.state, tm = Game.team(country);
+      S.paused = true;
+      const rehash = () => { Game.hash.clear(); for (const u of S.units) if (!u.inside) Game.hash.insert(u); };
+      const adj = Supply.adj();
+      if (!adj.length || adj.filter((a) => a.length).length < Geo.provinces.length * 0.8) return 'Provinz-Nachbarn fehlen';
+      Supply.tick(SUPPLY.every);
+      const own = Geo.byKey[country].provinces;
+      if (!Supply.net[tm] || own.some((pid) => !Supply.net[tm][pid])) return 'eigene Provinzen nicht im Netz';
+      // Encircle an inland province: all its neighbours go to the enemy.
+      const ek = Object.keys(S.side).find((k) => Game.hostile(country, k) && Game.countProv(k));
+      const X = own.find((pid) => !Supply.source(S.prov[pid], pid) && adj[pid].length);
+      if (X === undefined) return 'Testaufbau: keine Binnenprovinz';
+      const keep = adj[X].map((b) => S.prov[b].o);
+      for (const b of adj[X]) S.prov[b].o = ek;
+      const p = Geo.provinces[X], u = Game.spawn('at', country, p.x, p.y);
+      Supply.tick(SUPPLY.every);
+      if (Supply.net[tm][X]) return 'Kessel wird nicht erkannt';
+      if (Supply.near(u, tm, true)) {
+        // The pocket may still lie within reach of other own provinces: then the unit counts as supplied, which is right.
+        if (!adj[X].every((b) => !Supply.net[tm][b])) return 'Testaufbau: Kessel zu klein';
+      }
+      // A unit far beyond the front.
+      const far = Geo.provinces[Geo.byKey.RU.provinces.find((pid) => Geo.provinces[pid].type === 'capital')];
+      const v = Game.spawn('at', country, far.x, far.y);
+      Supply.tick(SUPPLY.every);
+      if (!v.nos || v.oos !== SUPPLY.every) return 'Einheit fern vom Netz gilt als versorgt';
+      for (let i = 0; i < SUPPLY.fade; i += SUPPLY.every) Supply.tick(SUPPLY.every);
+      if (Math.abs(Supply.k(v) - (1 - SUPPLY.loss)) > 1e-9) return 'Kampfkraft sinkt nicht richtig';
+      // No ammunition without supply (even standing next to an own province centre would not help).
+      v.ammo = v.ammo.map(() => 0); rehash(); Sim.support(1);
+      if (v.ammo.some((a) => a > 0)) return 'Munition ohne Nachschub';
+      // Firepower in combat.
+      const tg = Game.spawn('mbt', ek, 50, 50), w = W[UNIT_TYPES.at.w[0]];
+      const rnd = Math.random; Math.random = () => 0.5;
+      let d0, d1;
+      try { const hit = () => { tg.hp = 1e6; Sim.hitUnit(tg, w, v, 1); return 1e6 - tg.hp; }; d1 = hit(); const o = v.oos; v.oos = 0; d0 = hit(); v.oos = o; } finally { Math.random = rnd; }
+      if (Math.abs(d1 / d0 - (1 - SUPPLY.loss)) > 1e-6) return 'Kampfkraft wirkt nicht im Gefecht';
+      // Partisans live off the land.
+      const pt = Game.spawn('inf', country, far.x + 0.2, far.y); pt.part = 1;
+      Supply.tick(SUPPLY.every);
+      if (pt.nos) return 'Partisanen ohne Nachschub';
+      // Back in reach (pocket lifted, unit at the capital): recovery is faster than the loss.
+      for (let i = 0; i < adj[X].length; i++) S.prov[adj[X][i]].o = keep[i];
+      const q = Geo.provinces[own.find((pid) => Geo.provinces[pid].type === 'capital')];
+      v.x = q.x; v.y = q.y;
+      Supply.tick(SUPPLY.every);
+      if (v.nos || v.oos !== SUPPLY.fade - SUPPLY.every * SUPPLY.rec) return 'keine Erholung mit Nachschub';
+      // Supply truck: a supplied truck at the edge of the network supplies a unit beyond it.
+      const dx = far.x - q.x, dy = far.y - q.y, dl = Math.hypot(dx, dy), ux = dx / dl, uy = dy / dl;
+      let s = 0;
+      while (s < dl && Supply.reach(tm, q.x + ux * s, q.y + uy * s)) s += 0.05;
+      const tr = Game.spawn('truck', country, q.x + ux * (s - 0.3), q.y + uy * (s - 0.3)), x = Game.spawn('inf', country, q.x + ux * (s + 0.9), q.y + uy * (s + 0.9));
+      Supply.tick(SUPPLY.every);
+      const xp = Geo.provinceAt(x.x, x.y);
+      if (tr.nos || (x.nos && !(xp && Supply.net[tm][xp.id]))) return 'Versorgungs-LKW versorgt nicht';
+      Game.removeUnit(tr); Supply.tick(SUPPLY.every);
+      if (!x.nos && !(xp && Supply.net[tm][xp.id]) && !Supply.reach(tm, x.x, x.y)) return 'ohne LKW weiter versorgt';
+      if (JSON.stringify(JSON.parse(JSON.stringify(v))) !== JSON.stringify(v)) return 'Zustand nicht speicherbar';
+      return null;
+    } catch (e) { return (e && e.stack) || String(e); }
+  },
+
   // Army control: target strength, refill, leading several armies, merging, standing orders, old saves.
   armyTest() {
     try {
@@ -736,6 +804,9 @@ const SelfTest = {
     const tec = this.techTest();
     this.log(tec ? 'FEHL Technologie: ' + tec : 'OK   Technologie: Sperren, Forschung, Kosten, Abbruch, Kampfboni, Freischalten, KI-Forschung, alter Spielstand');
     allOk = allOk && !tec;
+    const sup = this.supplyTest();
+    this.log(sup ? 'FEHL Nachschub: ' + sup : 'OK   Nachschub: Netz, Kessel, ferne Einheiten, LKW, Kampfkraft, Munition, Erholung, Partisanen');
+    allOk = allOk && !sup;
     this.active = false;
     window.SELFTEST = { ok: allOk, results: this.results };
     this.log(allOk ? 'ERGEBNIS: alles in Ordnung' : 'ERGEBNIS: Probleme gefunden');

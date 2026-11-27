@@ -522,7 +522,9 @@ const AI = {
       for (const m of mine) dmin = Math.min(dmin, U.dist2(p.x, p.y, Geo.provinces[m].x, Geo.provinces[m].y));
       if (!mine.length) dmin = U.dist2(p.x, p.y, cx, cy);
       const val = p.type === 'capital' ? 0.7 : p.type === 'industry' || p.type === 'oil' ? 0.85 : 1;
-      return { pid, s: Math.sqrt(dmin) * val + U.dist(cx, cy, p.x, p.y) * 0.15 + (axis ? U.dist(axis.x, axis.y, p.x, p.y) * 0.5 : 0) };
+      // Supply lines (#46): targets beyond the reach of the own network are much less attractive.
+      const cut = mine.length && !Supply.reach(Game.team(land[0].s), p.x, p.y, SUPPLY.r * 1.2) ? 12 : 0;
+      return { pid, s: Math.sqrt(dmin) * val + U.dist(cx, cy, p.x, p.y) * 0.15 + (axis ? U.dist(axis.x, axis.y, p.x, p.y) * 0.5 : 0) + cut };
     }).sort((a, b) => a.s - b.s);
     // Among the closest candidates, strongly held provinces (visible troops, garrison) are less attractive.
     const me = land[0].s, own = Math.max(1, this.value(land));

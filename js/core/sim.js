@@ -24,6 +24,7 @@ const Sim = {
     if (Math.floor(S.t / 10) !== Math.floor((S.t - dt) / 10)) Game.economyTick(10 / 60);
     AI.update(dt);
     if (Math.floor(S.t / 5) !== Math.floor((S.t - dt) / 5)) { Game.escalation(); Events.tick(); Missions.tick(); }
+    if (Math.floor(S.t / SUPPLY.every) !== Math.floor((S.t - dt) / SUPPLY.every)) Supply.tick(SUPPLY.every);
     if (Math.floor(S.t / 2) !== Math.floor((S.t - dt) / 2)) this.checkEnd();
     if (this.fxClean++ > 50) { this.fxClean = 0; Game.fx = Game.fx.filter((f) => S.t - f.t0 < (f.dur || 1) + 0.5); }
   },
@@ -356,7 +357,7 @@ const Sim = {
     const base = w.dmg ? w.dmg[cls] || 0 : 0;
     if (!base) return;
     let dmg = base * (0.8 + Math.random() * 0.4) * (mult || 1);
-    if (attacker) dmg *= Game.eK(attacker.s) * Tech.atk(attacker);
+    if (attacker) dmg *= Game.eK(attacker.s) * Tech.atk(attacker) * Supply.k(attacker);
     dmg *= Tech.def(t);
     dmg *= this.cover(t, cls);
     if (t.emb) dmg *= 1.5;
@@ -740,7 +741,7 @@ const Sim = {
       if (u.inside || (u.air && u.air.st === 'ground')) continue;
       const T = UNIT_TYPES[u.t];
       const p = T.dom === 'land' ? Geo.provinceAt(u.x, u.y) : null;
-      if (p && Game.allied(S.prov[p.id].o, u.s) && U.dist(u.x, u.y, p.x, p.y) < 0.8) {
+      if (p && !u.nos && Game.allied(S.prov[p.id].o, u.s) && U.dist(u.x, u.y, p.x, p.y) < 0.8) {
         this.resupply(u, T, 0.05 * dt);
         u.hp = Math.min(T.hp, u.hp + (T.cls === 'soft' ? 0.6 : S.prov[p.id].b.factory ? 0.5 : 0.15) * dt);
       }
@@ -756,7 +757,7 @@ const Sim = {
         for (const f of near) {
           if (f === u || !Game.allied(f.s, u.s)) continue;
           const FT = UNIT_TYPES[f.t];
-          if (T.supply && FT.dom === 'land') this.resupply(f, FT, 0.2 * dt);
+          if (T.supply && FT.dom === 'land' && !u.nos) this.resupply(f, FT, 0.2 * dt);
           if (T.heal && FT.cls === 'soft') { f.hp = Math.min(FT.hp, f.hp + T.heal * dt); f.sup = Math.max(0, f.sup - 8 * dt); }
           if (T.repair && FT.dom === 'land' && FT.cls !== 'soft') f.hp = Math.min(FT.hp, f.hp + T.repair * dt);
           // Command post: marks the units it leads (accuracy bonus in shoot) and steadies them.
