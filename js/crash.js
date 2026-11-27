@@ -634,6 +634,80 @@ const SelfTest = {
     } catch (e) { return (e && e.stack) || String(e); }
   },
 
+  // Generals (#53): appointing (cost, limit), trait effects, experience and promotion, automatic attack and defence,
+  // pause after own orders, loss with the army, AI generals, old saves.
+  genTest() {
+    try {
+      const country = 'DE', foe = BLOCS.find((b) => b.id === 'EU');
+      Game.newGame({ country, mode: 'bloc', enemyBloc: foe.id, difficulty: 'normal', seed: 7, events: false, missions: false });
+      const S = Game.state, s = S.side[country], G = S.groups;
+      S.paused = true; s.m = 1e6;
+      const rehash = () => { Game.hash.clear(); for (const u of S.units) if (!u.inside) Game.hash.insert(u); };
+      const k = Object.keys(G).sort()[0], a = G[k];
+      if (!a || !a.ids.length) return 'Testaufbau: keine Armee';
+      const c0 = Generals.cost(country).m, m0 = s.m;
+      if (Generals.appoint(k) || a.gen == null || s.m !== m0 - c0) return 'Ernennen klappt nicht';
+      if (Generals.canAppoint(k) !== 'genHas' || !(Generals.cost(country).m > c0)) return 'zweiter General in derselben Armee oder Preis steigt nicht';
+      const g = Generals.get(a.gen);
+      if (!g || !g.name || !GENERAL.traits[g.tr]) return 'General ohne Namen oder Eigenschaft';
+      if (JSON.stringify(JSON.parse(JSON.stringify(S.gens))) !== JSON.stringify(S.gens)) return 'Zustand nicht speicherbar';
+      // Effects.
+      const veh = Game.spawn('mbt', country, Game.unit(a.ids[0]).x, Game.unit(a.ids[0]).y); a.ids.push(veh.id);
+      Generals.tick(S);
+      const ek = Object.keys(S.side).find((x) => Game.hostile(country, x) && Game.countProv(x));
+      const tg = Game.spawn('mbt', ek, 50, 50), w = W[UNIT_TYPES.mbt.w[0]];
+      const rnd = Math.random; Math.random = () => 0.5;
+      const hit = (t, by) => { t.hp = 1e6; Sim.hitUnit(t, w, by, 1); return 1e6 - t.hp; };
+      let r1, r2;
+      try {
+        g.tr = 'fast'; const d0 = hit(tg, veh); const b0 = hit(veh, tg); // speed trait: no combat effect
+        g.tr = 'tank'; r1 = hit(tg, veh) / d0;
+        g.tr = 'def'; r2 = hit(veh, tg) / b0;
+      } finally { Math.random = rnd; veh.hp = UNIT_TYPES.mbt.hp; }
+      if (Math.abs(r1 - (1 + GENERAL.traits.tank.veh)) > 1e-6 || Math.abs(r2 - (1 - GENERAL.traits.def.def)) > 1e-6) return 'Eigenschaften wirken nicht';
+      g.tr = 'fast'; if (Math.abs(Generals.spd(veh) - 1.1) > 1e-9) return 'Tempo-Bonus fehlt';
+      g.tr = 'log'; if (!(Generals.supR(veh) > 1)) return 'Nachschub-Bonus fehlt';
+      // Experience and promotion.
+      let prom = null; Game.on('genPromoted', (e) => { if (e.g === g) prom = e; });
+      g.xp = GENERAL.xp[0] - 0.1; Generals.killed({ u: tg, killer: veh });
+      if (g.rk !== 1 || !prom || !(Generals.power(g) > 1)) return 'Beförderung fehlt';
+      // Automatic attack: the army stands at the Belarusian border, the province ahead is empty.
+      const by = Geo.byKey.BY.provinces.map((pid) => Geo.provinces[pid]);
+      let best = null, bd = 1e9;
+      S.prov.forEach((pr, pid) => { if (!Game.allied(pr.o, country)) return; const p = Geo.provinces[pid]; for (const q of by) { const d = U.dist(p.x, p.y, q.x, q.y); if (d < bd) { bd = d; best = [p, q]; } } });
+      const [pp, qq] = best;
+      for (const u of S.units.slice()) if (Game.hostile(country, u.s) && U.dist(u.x, u.y, qq.x, qq.y) < 4) Game.removeUnit(u);
+      for (const id of a.ids) { const u = Game.unit(id); if (u) { u.x = pp.x + (Math.random() - 0.5) * 0.2; u.y = pp.y + (Math.random() - 0.5) * 0.2; u.path = null; u.ord = null; } }
+      S.prov[Geo.byKey.BY.provinces.find((pid) => Geo.provinces[pid] === qq)].def = 0;
+      rehash(); Supply.tick(SUPPLY.every); Sim.visibility();
+      Generals.setAuto(k, 'atk'); Generals.tick(S);
+      if (!a.task || a.task.k !== 'attack' || a.task.pid == null || !Game.hostile(country, S.prov[a.task.pid].o)) return 'General greift nicht selbst an';
+      // Own orders pause it.
+      const t0 = a.task; Generals.pause(a.ids.map((id) => Game.unit(id)).filter(Boolean)); a.task = null; a.autoT = 0; Generals.tick(S);
+      if (a.task || !(a.autoP > S.t)) return 'eigener Befehl pausiert nicht';
+      // Defence: an enemy close to the sector is attacked.
+      a.autoP = 0; Generals.setAuto(k, 'def');
+      const e = Game.spawn('inf', ek, a.ax + 1, a.ay); rehash(); Sim.visibility();
+      if (!Sim.sees(country, e)) { e.x = a.ax + 0.5; rehash(); Sim.visibility(); }
+      Generals.tick(S);
+      if (!a.task || a.task.k !== 'advance' || U.dist(a.task.tx, a.task.ty, e.x, e.y) > 0.01) return 'General verteidigt nicht';
+      if (t0 === a.task) return 'Testfehler';
+      // AI generals.
+      S.genAiT = 0; Generals.aiAppoint(S);
+      if (!Generals.of('RU').length) return 'KI ohne General';
+      // Loss with the army.
+      let lost = null; Game.on('genLost', (x) => { if (x.g === g) lost = x; });
+      for (const id of a.ids.slice()) { const u = Game.unit(id); if (u) Game.removeUnit(u); }
+      Generals.tick(S);
+      if (!lost || a.gen != null || S.gens[g.id]) return 'General überlebt seine Armee';
+      // Old saves.
+      const old = JSON.parse(JSON.stringify(S)); delete old.gens; delete old.genN; delete old.genNext; old.v = 10;
+      const mig = Saves.migrate({ state: old, keys: Saves.provKeys() });
+      if (!mig || mig.v !== Saves.VERSION || !mig.gens || mig.genN !== 0) return 'alter Spielstand ohne Generäle';
+      return null;
+    } catch (e) { return (e && e.stack) || String(e); }
+  },
+
   // Army control: target strength, refill, leading several armies, merging, standing orders, old saves.
   armyTest() {
     try {
@@ -807,6 +881,9 @@ const SelfTest = {
     const sup = this.supplyTest();
     this.log(sup ? 'FEHL Nachschub: ' + sup : 'OK   Nachschub: Netz, Kessel, ferne Einheiten, LKW, Kampfkraft, Munition, Erholung, Partisanen');
     allOk = allOk && !sup;
+    const gen = this.genTest();
+    this.log(gen ? 'FEHL Generäle: ' + gen : 'OK   Generäle: Ernennen, Eigenschaften, Beförderung, Angriff, Verteidigung, Pause, Verlust, KI, alter Spielstand');
+    allOk = allOk && !gen;
     this.active = false;
     window.SELFTEST = { ok: allOk, results: this.results };
     this.log(allOk ? 'ERGEBNIS: alles in Ordnung' : 'ERGEBNIS: Probleme gefunden');

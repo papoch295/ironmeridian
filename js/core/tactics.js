@@ -169,6 +169,7 @@ const Tactics = {
 
   // The player's armies with a task (set in the army panel) run through the same steps every AI frame.
   updateArmies(S) {
+    Generals.tick(S);
     const G = S.groups;
     if (!G) return;
     this.refill(S);

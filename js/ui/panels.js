@@ -341,6 +341,23 @@ const Panels = {
   },
 
   // Army controls for the current selection.
+  // Generals (#53): the general of the army with trait and automation, or the next candidate to appoint.
+  genHtml(ak, a) {
+    const g = Generals.get(a.gen), me = Game.me();
+    if (!g) {
+      const C = Generals.next(me), why = Generals.canAppoint(ak), c = Generals.cost(me);
+      return `<div class="army-row gen-row"><span class="muted small">${U.esc(t('genNone'))}</span>
+        <button class="achip ${why ? 'off' : ''}" data-act="genNew" title="${U.esc(why ? t(why) : t('genTip'))}">★ ${U.esc(t('genAppoint', C.name))} · ${U.esc(t('genT_' + C.tr))} · ${Math.round(c.m)} 💰</button>
+        <button class="achip" data-act="genRoll" title="${U.esc(t('genRollTip'))}">↻</button>
+        <span class="muted small">${U.esc(t('genCount', Generals.of(me).length, Generals.limit(me)))}</span></div>`;
+    }
+    const nx = GENERAL.xp[g.rk], mode = a.auto || 'off';
+    return `<div class="army-row gen-row"><b class="gen-stars">${'★'.repeat(g.rk + 1)}</b><span class="nm">${U.esc(UI.genName(g))}</span>
+      <span class="muted small">${U.esc(t('genT_' + g.tr))}: ${U.esc(t('genD_' + g.tr, Generals.pct(g)))}</span>${nx ? `<span class="muted small">${U.esc(t('genXp', Math.round(g.xp * 10) / 10, nx))}</span>` : ''}</div>
+      <div class="army-row"><span class="muted small">${U.esc(t('genAutoL'))}:</span>${['off', 'def', 'atk'].map((m) => `<button class="achip ${mode === m ? 'on' : ''}" data-act="genAuto" data-k="${m}" title="${U.esc(t('autoTip_' + m))}">${mode === m ? '✓ ' : ''}${U.esc(t('auto_' + m))}</button>`).join('')}
+      <button class="achip bad" data-act="genFire">${U.esc(t('genDismiss'))}</button></div>`;
+  },
+
   armyHtml(us) {
     const G = UI.groups(), ak = UI.selectedArmy(), ids = us.map((u) => u.id);
     const aks = UI.selectedArmies();
@@ -362,6 +379,7 @@ const Panels = {
       const missRow = Object.keys(miss).length ? `<div class="army-row army-miss"><span class="muted small">${U.esc(t('missing'))}:</span>${Object.keys(miss).map((k) => `<span class="miss" title="${U.esc(unitName(k))}"><img src="${UnitIcon.get(k)}" alt="">${miss[k]}</span>`).join('')}${rf && paused ? `<span class="muted small">${U.esc(t('refillPaused'))}</span>` : ''}</div>` : '';
       return `<div class="army-box"><div class="army-row"><b class="army-badge">${U.esc(ak)}</b><span class="nm">${U.esc(t('army'))} ${U.esc(ak)}</span>${Input.touch ? '' : `<span class="muted small">${U.esc(t('armyKeys', ak, ak))}</span>`}</div>
         <div class="army-row"><span class="muted small">${U.esc(t('task'))}:</span><b class="small">${U.esc(UI.armyState(a, us))}</b>${str !== null ? `<span class="muted small">· ${U.esc(t('strength'))} ${str} %</span>` : ''}</div>${missRow}
+        ${this.genHtml(ak, a)}
         <div class="army-row"><button class="achip ${ret ? 'on' : ''}" data-act="ret" title="${U.esc(t('autoRetreatTip'))}">${ret ? '✓ ' : ''}${U.esc(t('autoRetreat'))}</button>
         <button class="achip ${rf ? 'on' : ''}" data-act="refill" title="${U.esc(t('refillTip'))}">${rf ? '✓ ' : ''}${U.esc(t('refill'))}</button>
         <button class="achip ${a.coh ? 'on' : ''}" data-act="coh">${a.coh ? '✓ ' : ''}${U.esc(t('keepTogether'))}</button>
@@ -552,8 +570,12 @@ const Panels = {
         }
         if (a === 'armyLead') { UI.toggleArmy(k); return; }
         if (a === 'merge') { UI.mergeArmies(UI.selectedArmies()); return; }
+        if (a === 'genNew') { const ak = UI.selectedArmy(), why = ak && Generals.appoint(ak); if (why) UI.toast(t(why), 'bad'); else Sfx.play('build'); this.refresh(true); return; }
+        if (a === 'genRoll') { Generals.reroll(Game.me()); this.refresh(true); return; }
+        if (a === 'genAuto') { const ak = UI.selectedArmy(); if (ak) { Generals.setAuto(ak, k === 'off' ? null : k); UI.toast(t(k === 'off' ? 'autoOffT' : 'autoOnT_' + k, ak)); UI.groupSig = ''; UI.renderGroups(); } this.refresh(true); return; }
+        if (a === 'genFire') { const ak = UI.selectedArmy(); if (ak) Screens.ask(t('genDismiss'), t('genDismissQ'), () => { Generals.dismiss(ak); UI.groupSig = ''; this.refresh(true); }); return; }
         if (a === 'split') { UI.splitArmy(); return; }
-        if (a === 'disband') { const ak = UI.selectedArmy(); if (ak) { UI.cancelRefills(ak); delete UI.groups()[ak]; UI.groupSig = ''; UI.renderGroups(); UI.renderCmdbar(); UI.toast(t('armyDisbanded', ak)); } this.refresh(true); return; }
+        if (a === 'disband') { const ak = UI.selectedArmy(); if (ak) { Generals.dismiss(ak); UI.cancelRefills(ak); delete UI.groups()[ak]; UI.groupSig = ''; UI.renderGroups(); UI.renderCmdbar(); UI.toast(t('armyDisbanded', ak)); } this.refresh(true); return; }
         if (a === 'attackIt' && this.enemy) { UI.issue({ k: 'attack', id: this.enemy.id }); this.show(); }
       };
     });

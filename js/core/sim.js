@@ -142,7 +142,7 @@ const Sim = {
       else if (o.k === 'load') moveOk = this.loadStep(u, o);
     }
     if (moveOk && u.path) {
-      let spd = T.spd * MOVE_SCALE;
+      let spd = T.spd * MOVE_SCALE * Generals.spd(u);
       if (T.dom === 'land') {
         if (u.emb) spd = 0.1;
         else if (o && o.k === 'fast') spd *= 1.4;
@@ -357,8 +357,8 @@ const Sim = {
     const base = w.dmg ? w.dmg[cls] || 0 : 0;
     if (!base) return;
     let dmg = base * (0.8 + Math.random() * 0.4) * (mult || 1);
-    if (attacker) dmg *= Game.eK(attacker.s) * Tech.atk(attacker) * Supply.k(attacker);
-    dmg *= Tech.def(t);
+    if (attacker) dmg *= Game.eK(attacker.s) * Tech.atk(attacker) * Supply.k(attacker) * Generals.atk(attacker, w);
+    dmg *= Tech.def(t) * Generals.def(t);
     dmg *= this.cover(t, cls);
     if (t.emb) dmg *= 1.5;
     // Flank / rear hits (FLANK): more damage and less use of the target's trench.

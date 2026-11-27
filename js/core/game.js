@@ -36,7 +36,7 @@ const Game = {
   newGame({ country, mode = 'bloc', enemyBloc, difficulty, seed, escalation = true, events = true, missions = true, occupation = true }) {
     const pBloc = blocOf(country);
     const S = {
-      v: 10 /* = Saves.VERSION */, seed: seed || (Math.random() * 1e9) | 0, t: 0, speed: 1, paused: false, diff: difficulty,
+      v: 11 /* = Saves.VERSION */, seed: seed || (Math.random() * 1e9) | 0, t: 0, speed: 1, paused: false, diff: difficulty,
       mode, player: country, pBloc: pBloc ? pBloc.id : null, eBloc: mode === 'bloc' ? enemyBloc : null, nid: 1,
       side: {}, team: {}, war: {}, prov: [], units: [], shots: [], missiles: [], fallout: [], ai: {}, over: null, vp: null,
       // Escalation: on/off, earliest time of the next one, joins so far per leading team, pending entry { k, vs, t, need, x, y }.
@@ -47,6 +47,8 @@ const Game = {
       mis: { on: !!missions, cur: null, next: MISSIONS.first, last: null, n: 0, ok: 0 },
       // Occupation and resistance (#45): on/off; the state of every occupied province lives in pr.occ.
       ocp: { on: !!occupation },
+      // Generals (#53): id → general, last id, next candidate per country.
+      gens: {}, genN: 0, genNext: {},
     };
     for (const c of Geo.countries) {
       if (!c.provinces.length) continue;
@@ -276,6 +278,8 @@ const Game = {
   rebuild(keepFx) {
     const S = this.state;
     this.byId = new Map(S.units.map((u) => [u.id, u]));
+    // Derived state of the previous game: supply networks (#46) and the general of every unit (#53) are rebuilt.
+    if (!keepFx) { Supply.net = {}; Supply.list = {}; Supply.trucks = {}; Generals.byUnit.clear(); }
     const teams = [...new Set(Object.values(S.team))];
     const pt = S.team[S.player];
     const involved = (tm) => tm === pt || teams.some((o) => this.atWar(tm, o));

@@ -628,3 +628,6 @@ input[type=range] { accent-color: var(--accent); width: 170px; }
 .techcard .pips i.on { background: var(--accent); }
 .tech-unl { margin: 2px 0 8px; padding-left: 16px; }
 .tech-unl li { margin: 2px 0; }
+/* Generals (#53) */
+.gen-row .gen-stars { color: var(--gold, #e0b84a); letter-spacing: -1px; }
+.achip.off { opacity: .45; }

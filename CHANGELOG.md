@@ -17,8 +17,14 @@
   Spieler und KI gleich; jeder Eintritt hebt die Schwelle um 10. Schalter im Setup (Standard an), Stand im Ziele-Fenster.
   Spielstand-Format 5 (ältere Stände laufen ohne Eskalation weiter), Selbsttest um einen Eskalations-Test erweitert.
 
+- **Automatisierung und Generäle (#53):** Generäle mit Namen, Eigenschaft (Panzerführer, Infanterieführer, Artillerist,
+  Verteidiger, Logistiker, Draufgänger) und Rang; ernennen gegen Geld im Armee-Fenster, begrenzt nach Siegpunkten.
+  Eine Armee mit General kann ihren Abschnitt selbst verteidigen oder selbstständig angreifen; eigene Befehle pausieren
+  ihn. Fällt die Armee, ist der General verloren. Große KI-Länder führen ihre Offensiven mit Generälen. Nachschub-
+  reichweite auf gut 1,5 Provinzen korrigiert. Spielstand-Format 11, Selbsttest um einen Generäle-Test erweitert.
+
 - **Nachschublinien (#46):** Hauptstädte, Häfen und die eigene Küste versorgen über zusammenhängende Provinzen des
-  Bündnisses; eingekesselte Provinzen versorgen nicht mehr. Bodentruppen weiter als etwa 300 km vom Netz (oder abseits
+  Bündnisses; eingekesselte Provinzen versorgen nicht mehr. Bodentruppen weiter als gut 1,5 Provinzen vom Netz (oder abseits
   eines Versorgungs-LKW) bekommen keine Munition und Heilung, ihre Feuerkraft sinkt in 3 Minuten auf 60 %. Kisten-Symbol
   an abgeschnittenen Einheiten, Versorgungsbereich auf der Karte bei Auswahl, Meldung je Armee. Die KI meidet Ziele
   außerhalb ihrer Reichweite. Selbsttest um einen Nachschub-Test erweitert.

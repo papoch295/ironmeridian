@@ -40,7 +40,7 @@ const SaveDB = {
 };
 
 const Saves = {
-  VERSION: 10,    // save format; older saves are migrated in migrate()
+  VERSION: 11,    // save format; older saves are migrated in migrate()
   AUTO_KEEP: 3,     // rotating autosaves
   index: [],        // [{ id, name, auto, when, country, eBloc, t, diff, prov }], newest first
   useDB: true,
@@ -183,6 +183,8 @@ const Saves = {
     S.ocp = S.ocp || { on: false };
     // Format 9 → 10: technology tree. Every country starts at level 0; the top units are locked from now on.
     for (const sd in S.side) S.side[sd].tech = S.side[sd].tech || Tech.newTech();
+    // Format 10 → 11: generals.
+    S.gens = S.gens || {}; S.genN = S.genN || 0; S.genNext = S.genNext || {};
     S.v = this.VERSION;
     // Province layout changed since the save was made: map every current province onto the old one of the same
     // country closest to it. Without fingerprints (Alpha 0.1 saves) this is impossible.

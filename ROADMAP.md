@@ -252,10 +252,10 @@ Vorschläge (bitte bei F3 auswählen):
 | 47 | **Kriegsmüdigkeit / Moral der Nation:** hohe Verluste senken Einkommen, Siege heben es – ✔ 12. Nov. (Beta 2): 0–100 % je Land, bis −20 % Einnahmen, Warnungen bei 50/80 % | Verluste haben Folgen | P2 |
 | 48 | **Missionen und Ziele** während der Partie (Hafen X halten, Hauptstadt in 20 min, Konvoi schützen) mit Belohnungen – ✔ 12. Nov. (Beta 2): Erobern, Halten, Vernichten; immer eine aktive Mission, nur Belohnung | ständig kurzfristige Ziele | P1 |
 | 49 | **Ereignisse:** Wetter, Sanktionen, Ölkrise, Putsch, Waffenlieferung, Atomalarm – ✔ 12. Nov. (Beta 2): 8 Ereignisse aus Wirtschaft und Militär mit je zwei Antworten; Wetter und Politik offen | Abwechslung, Entscheidungen | P2 |
-| 50 | **Erfahrung / Veteranen-Einheiten und Generäle** – Veteranen ✔ 12. Nov. (Beta 2): Erfahren/Veteran/Elite, je +10 % Treffer und −10 % Unterdrückung; Generäle offen (#53) | Bindung an eigene Armeen, Anreiz sie zu schonen | P2 |
+| 50 | **Erfahrung / Veteranen-Einheiten und Generäle** – Veteranen ✔ 12. Nov. (Beta 2): Erfahren/Veteran/Elite, je +10 % Treffer und −10 % Unterdrückung; Generäle ✔ 27. Nov. (#53) | Bindung an eigene Armeen, Anreiz sie zu schonen | P2 |
 | 51 | **Gegenoffensiven der KI** in festen Abständen, Spitzen-KI-Einheiten im Endspiel – ✔ 12. Nov. (Beta 2): nach Verlust von Kernprovinzen, mit Reserve und Countdown; ab 30 min Veteranen und schwere Waffen | Druck bleibt bestehen | P1 |
 | 52 | **Siegpunkte / Waffenstillstand:** Partie kann mit Punktesieg enden, statt jede letzte Einheit zu jagen (✔ Beta 1) | kein zähes Aufräumen am Ende | P1 |
-| 53 | **Automatisierung:** Fronten an „Generäle“ (Hilfs-KI) übergeben | weniger Klickarbeit bei großen Reichen | P2 |
+| 53 | **Automatisierung:** Fronten an „Generäle“ (Hilfs-KI) übergeben – ✔ 27. Nov. (Beta 2) | weniger Klickarbeit bei großen Reichen | P2 |
 | 54 | **Diplomatie (einfach):** Bündnisangebote, Frieden, Kriegserklärung, Waffenlieferungen | Politische Ebene | P2 |
 
 ---
@@ -451,7 +451,7 @@ Testpartien mit den neuen Einheiten (6 × 120 min, KI gegen KI): stabil; der Kam
 | **Zuerst: Transport** (Notiz 5. Nov.) – ✔ auf Branch `beta2-transport` | Transport mit Flugzeug/Helikopter weiter vereinfachen; bessere UI, um einzelne Flugzeuge/Helikopter zu unterscheiden (voll/leer, welche Truppen an Bord); mehr Kapazität für alle Transporte (Land, Luft, Wasser) | aus Notiz 5. Nov. |
 | Regiment-Steuerung – ✔ 6. Nov. auf Branch `beta2-transport` | Mehrere Armeen gemeinsam führen, Zusammenlegen, Soll-Bestand mit Anzeige der Lücken, Auffrischen, Daueraufträge, Unterhalt-Warnung | Notiz 5. Nov., #71, #72 |
 | Taktik ausbauen – ✔ 7. Nov. auf Branch `beta2-transport` | Kommandolimit, teurere schwere Einheiten, KI-Frontabschnitte, echte Umfassung, Flanken- und Rückenbonus, Städte als Verteidigung | #61–#66 |
-| **Jetzt: Spieltiefe** (seit 11. Nov.) | ✔ **Eskalation** (11. Nov.), ✔ **Kriegsmüdigkeit** (#47) und **Veteranen** (#50), ✔ **Ereignisse** (#49), ✔ **Gegenoffensiven** (#51), ✔ **Missionen** (#48) (12. Nov.), ✔ **Besatzung und Widerstand** (#45), ✔ **Technologiebaum** (#43) und ✔ **Nachschublinien** (#46) (27. Nov.). Als Letztes dieses Blocks (Entscheidung 11. Nov.): Automatisierung und Generäle (#53) | #43–#51, #53 |
+| **Spieltiefe** (11.–27. Nov.) – ✔ abgeschlossen | ✔ **Eskalation** (11. Nov.), ✔ **Kriegsmüdigkeit** (#47) und **Veteranen** (#50), ✔ **Ereignisse** (#49), ✔ **Gegenoffensiven** (#51), ✔ **Missionen** (#48) (12. Nov.), ✔ **Besatzung und Widerstand** (#45), ✔ **Technologiebaum** (#43), ✔ **Nachschublinien** (#46) und ✔ **Automatisierung und Generäle** (#53) (27. Nov.) | #43–#51, #53 |
 | Diplomatie & Spionage | Krieg/Frieden/Bündnis, Spionage deckt KI-Angriffsmuster auf, Geheimdienstzentrale | #54, #16, 3.2 |
 | Optik | Luftfahrzeuge, Schiffe und Infanterie im Referenzstil, Gefechtseffekte, Menüs | #32, #33, #35 |
 | Bedienung | strategische Übersicht (Frontlinien, Armeepfeile), Ereignis-Meldungen, ausführliches Tutorial (Armee-Befehle sind in Beta 1 als #68 enthalten) | #22, #23, #25, #29–#31 |
@@ -535,15 +535,32 @@ Versorgungsnetz mit Kesseln, schleichende Schwächung statt Verlusten, Reichweit
 Kartenebene. Alle 2 s bekommt jedes Bündnis im Krieg ein Netz: Quellen sind Hauptstädte, Hafenstädte, Provinzen mit Werft
 und die Küstenprovinzen des eigenen Heimatlands (Exklaven wie Kaliningrad und Inseln, über See versorgt); von dort breitet
 es sich über benachbarte Provinzen des Bündnisses aus (Nachbarschaft aus dem Landraster, einmal berechnet, 20 ms).
-Bodentruppen sind versorgt in einer Netzprovinz, bis 2,7 Karteneinheiten (~300 km) davon oder bis 1,5 neben einem
+Bodentruppen sind versorgt in einer Netzprovinz, bis 5 Karteneinheiten davon (benachbarte Provinzzentren liegen in Europa
+im Mittel 3,6 auseinander, also gut 1,5 Provinzen; zuerst 2,7, beim Generäle-Test korrigiert) oder bis 2,5 neben einem
 versorgten Versorgungs-LKW. Ohne Nachschub: keine Munition, keine Heilung, Feuerkraft sinkt in 3 Minuten auf 60 % und
 erholt sich viermal so schnell. Luft, See, eingeschiffte Truppen und Partisanen sind ausgenommen. Die KI meidet Ziele
 außerhalb ihrer Reichweite (Aufschlag in `AI.pickTarget`). Anzeige: Kisten-Symbol am Einheitensymbol, grün getönter
 Versorgungsbereich bei ausgewählten Bodentruppen, Meldung je Armee (höchstens alle 30 s), Zeile im Einheitenfenster.
 Messung untätiger Spieler (Deutschland gegen Eurasien, 40 min): eigenes Bündnis hält 22 (Leicht), 16–19 (Normal),
 16 (Schwer) Provinzen; im Schnitt sind 1–3 % der feindlichen Bodentruppen abgeschnitten (Nachzügler gescheiterter
-Angriffe), Netzberechnung 0,1–0,2 ms. Kein neues Spielstand-Format (das Netz wird neu berechnet). Selbsttest um einen
-eigenen Block erweitert, ohne Fehler.
+Angriffe), Netzberechnung 0,1–0,2 ms; mit der korrigierten Reichweite 5–7 % auf Normal/Schwer (gemessen mit 30 min). Kein
+neues Spielstand-Format (das Netz wird neu berechnet). Selbsttest um einen eigenen Block erweitert, ohne Fehler.
+
+**Nachtrag 27. Nov. (Automatisierung und Generäle):** `js/core/generals.js`, Werte in `GENERAL` (`units.js`). Entscheidung
+27. Nov.: Aufträge Verteidigen und Angreifen, Generäle als Personen mit Eigenschaft, Ernennen gegen Geld, wenige
+KI-Generäle. Im Armee-Fenster ernennt man den angezeigten Kandidaten (↻ zeigt einen anderen): 1500 Geld × (Zahl der
+Generäle + 1), höchstens 1 + Siegpunkte/15 gleichzeitig. Eigenschaften: Panzerführer (+10 % Feuerkraft der Fahrzeuge),
+Infanterieführer (+12 % Infanterie), Artillerist (+15 % Steilfeuer), Verteidiger (−10 % erlittener Schaden), Logistiker
+(+50 % Nachschubreichweite), Draufgänger (+10 % Tempo); je Rang +50 % davon. Rang aus zerstörtem Feindwert (4/10/20 Tsd.),
+Titel Brigadegeneral bis General. Fällt die Armee, ist der General verloren; Auflösen entlässt ihn, Zusammenlegen
+übernimmt ihn. Führung: Selbst / Verteidigen (hält den Abschnitt, rückt gegen sichtbare Feinde bis 2,5 entfernt vor und
+kehrt zurück) / Angreifen (Ziele bis 5 entfernt in Nachschubreichweite, nur bei Überlegenheit 1,3, Pause 45 s nach
+gescheitertem Angriff, hält unter 50 % Zustand). Eigene Befehle pausieren den General 60 s. KI: Länder ab Stärke 4
+bekommen einen General (Schwer zwei), der die Kampfgruppen ihrer Offensive führt; Liste im Zielfenster. Messung
+(Deutschland gegen Eurasien, Normal, 30 min, Armee 1 mit General): Angreifen 3 Angriffe, 1 Provinz erobert, Armee fast
+vollständig, einmal befördert; Verteidigen ohne Verlust. Gefundene Fehler: KI-Generäle nur in der ersten Partie einer
+Sitzung (Zeitgeber jetzt im Spielstand) und Nachschubreichweite zu klein (siehe oben). Spielstand-Format 11.
+Selbsttest um einen eigenen Block erweitert, ohne Fehler.
 
 ---
 
