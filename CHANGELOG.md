@@ -17,6 +17,12 @@
   Spieler und KI gleich; jeder Eintritt hebt die Schwelle um 10. Schalter im Setup (Standard an), Stand im Ziele-Fenster.
   Spielstand-Format 5 (ältere Stände laufen ohne Eskalation weiter), Selbsttest um einen Eskalations-Test erweitert.
 
+- **Besatzung und Widerstand (#45):** Eroberte Provinzen bringen anfangs nur 25 % der Einnahmen und werden in
+  10 Minuten eingegliedert, solange eine Garnison im Provinzzentrum steht (Infanterie zählt doppelt). Ohne Garnison
+  wächst der Widerstand: Warnung bei 70 %, bei 100 % erheben sich Partisanen des Heimatlands. Gilt auch für die KI,
+  die Garnisonen zurücklässt. Anzeige im Provinzfenster und auf der Karte. Spielstand-Format 9 (ältere Stände ohne
+  Besatzung), Selbsttest um einen Besatzungs-Test erweitert.
+
 - **Mehrere Armeen führen:** „Gemeinsam führen“ im Seitenfenster, langes Drücken in der Armee-Leiste oder Umschalt+Klick;
   Großangriff, Vorrücken und Halten gelten für alle, die Armeen rücken nebeneinander vor. **Zusammenlegen** macht eine daraus.
 - **Soll-Bestand und Auffrischen (#71):** Jede Armee merkt sich ihre Sollstärke und zeigt, was fehlt. Verluste werden in der

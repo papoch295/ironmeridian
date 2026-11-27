@@ -222,6 +222,14 @@ const COUNTER = { min: 2, per: 1, max: 10, warn: 120, late: 1800, pool: 0.5 };
 // radius for enemy troops that make an own province 'threatened'; `ww` = war weariness removed on success.
 const MISSIONS = { first: 180, pause: 60, reach: 6, threat: 2.5, time: { capture: 600, hold: 480, destroy: 600 }, ww: { capture: 8, hold: 5, destroy: 5 } };
 
+// Occupation and resistance (Beta 2, #45, js/core/occupation.js): a conquered province yields `start` of its income and
+// rises to full within `time` seconds while a garrison of `need` points (land units within `r` of the centre, infantry
+// double) holds it; a weaker garrison integrates at `weak` pace. Resistance starts at `init`, grows by `rise` points per
+// minute without a garrison (× `capital` in capitals, × `weakRise` with a weak one) and falls by `fall` with a full one.
+// Warning at `warn`; at 100 partisans rise (n[0] / 2 / n[1] infantry by victory points, `hp` of full strength), the
+// resistance drops to `after`. Partisans need no upkeep and do not count against the command limit.
+const OCCUPY = { start: 0.25, time: 600, r: 0.8, need: 2, weak: 0.5, init: 20, rise: 25, capital: 1.5, weakRise: 0.4, fall: 20, warn: 70, after: 30, n: [1, 3], hp: 0.7 };
+
 // Events (Beta 2, #49, js/core/events.js): the first one `first` to `first + spread` seconds after a country enters
 // the war, then every `every` to `every + spread` seconds; the player has `answer` seconds before the free answer
 // applies on its own (only without the dialog).

@@ -438,6 +438,78 @@ const SelfTest = {
     } catch (e) { return (e && e.stack) || String(e); }
   },
 
+  // Occupation (#45): start of the occupation, income, resistance without garrison, integration with one, uprising
+  // with partisans (no upkeep, no command limit), liberation, AI garrisons, the switch, old saves.
+  occupyTest() {
+    try {
+      const country = 'DE', foe = BLOCS.find((b) => b.id === 'EU'), k = 'BY';
+      const setup = (occupation) => { Game.newGame({ country, mode: 'bloc', enemyBloc: foe.id, difficulty: 'normal', seed: 7, events: false, missions: false, occupation }); Game.state.paused = true; return Game.state; };
+      const rehash = (S) => { Game.hash.clear(); for (const u of S.units) if (!u.inside) Game.hash.insert(u); };
+      const clear = (S, pid) => { const p = Geo.provinces[pid]; for (const u of S.units.slice()) if (U.dist(u.x, u.y, p.x, p.y) < 1.2) Game.removeUnit(u); rehash(S); };
+      let S = setup(true);
+      const home = Geo.byKey[k].provinces.filter((pid) => Geo.provinces[pid].type !== 'capital');
+      if (home.length < 2) return 'Testaufbau: zu wenige Provinzen';
+      const [a, b] = home, pr = S.prov[a];
+      clear(S, a);
+      Sim.capture(a, country);
+      if (!pr.occ || pr.occ.h !== k || pr.occ.p !== 0 || pr.occ.r !== OCCUPY.init) return 'Besatzung beginnt nicht';
+      if (Occupy.incK(pr) !== OCCUPY.start) return 'besetzte Provinz bringt volle Einnahmen';
+      if (JSON.stringify(JSON.parse(JSON.stringify(pr.occ))) !== JSON.stringify(pr.occ)) return 'Zustand nicht speicherbar';
+      // Without a garrison: no integration, resistance grows.
+      Occupy.tick(60);
+      if (pr.occ.p !== 0 || Math.abs(pr.occ.r - (OCCUPY.init + OCCUPY.rise)) > 0.01) return 'Widerstand wächst ohne Garnison nicht richtig';
+      // One infantry squad is a full garrison: integration advances, resistance falls.
+      const g = Game.spawn('inf', country, Geo.provinces[a].x, Geo.provinces[a].y); rehash(S);
+      if (Occupy.garrison(a) !== 2) return 'Infanterie zählt nicht doppelt';
+      const r0 = pr.occ.r; Occupy.tick(60);
+      if (Math.abs(pr.occ.p - 60 / OCCUPY.time) > 1e-6 || !(pr.occ.r < r0)) return 'Garnison gliedert nicht ein';
+      let integ = null; Game.on('integrated', (e) => { integ = e; });
+      pr.occ.p = 0.999; Occupy.tick(10);
+      if (pr.occ || !integ || integ.pid !== a) return 'Eingliederung endet nicht';
+      if (Occupy.incK(pr) !== 1) return 'eingegliederte Provinz bringt nicht alles';
+      Game.removeUnit(g);
+      // Uprising: partisans of the home country, guard post overrun, no upkeep, no command limit.
+      clear(S, b);
+      Sim.capture(b, country);
+      const pb = S.prov[b];
+      Game.cmdDirty(); const cmd0 = Game.cmd(k).used, upk0 = (Game.upkeepAll()[k] || { m: 0 }).m, n0 = S.units.filter((u) => u.s === k).length;
+      let up = null, warn = null; Game.on('uprising', (e) => { up = e; }); Game.on('unrest', (e) => { if (e.pid === b) warn = e; });
+      pb.occ.r = 99; Occupy.tick(5);
+      const parts = S.units.filter((u) => u.s === k && u.part);
+      if (!warn) return 'keine Warnung vor dem Aufstand';
+      if (!up || up.pid !== b || !parts.length || S.units.filter((u) => u.s === k).length !== n0 + parts.length) return 'kein Aufstand';
+      if (pb.def !== 0 || pb.occ.r !== OCCUPY.after) return 'Aufstand setzt Provinz nicht zurück';
+      Game.cmdDirty();
+      if (Game.cmd(k).used !== cmd0 || Math.abs((Game.upkeepAll()[k] || { m: 0 }).m - upk0) > 1e-6) return 'Partisanen kosten Unterhalt oder Kommandolimit';
+      if (!parts.every((u) => u.ord && u.ord.k === 'amove')) return 'Partisanen greifen nicht an';
+      // Liberation by the home country ends the occupation.
+      Sim.capture(b, k);
+      if (pb.occ) return 'Befreiung beendet die Besatzung nicht';
+      // AI garrison: Belarus takes a German province and leaves an infantry squad there.
+      const de = Geo.byKey[country].provinces.find((pid) => Geo.provinces[pid].type !== 'capital');
+      clear(S, de);
+      Sim.capture(de, k);
+      if (!S.prov[de].occ || S.prov[de].occ.h !== country) return 'KI-Eroberung wird nicht besetzt';
+      const p = Geo.provinces[de], inf = Game.spawn('inf', k, p.x + 1.5, p.y);
+      rehash(S);
+      const A = AI.st(S, k), used = new Set(), land = S.units.filter((u) => u.s === k && UNIT_TYPES[u.t].dom === 'land' && !u.inside);
+      const mine = S.prov.map((x, i) => i).filter((i) => S.prov[i].o === k);
+      AI.garrison(S, k, mine, land, used, A, { ph: 'wait' });
+      if (!A.gar || !A.gar[de] || !A.gar[de].length || !used.has(A.gar[de][0])) return 'KI stellt keine Garnison';
+      const gu = Game.unit(A.gar[de][0]);
+      if (UNIT_TYPES[gu.t].cls !== 'soft' || !gu.ord || gu.ord.ai !== 'gar') return 'KI-Garnison falsch gewählt';
+      if (gu !== inf && U.dist(gu.x, gu.y, p.x, p.y) > U.dist(inf.x, inf.y, p.x, p.y)) return 'KI-Garnison nicht die nächste Infanterie';
+      // Switch off; old saves keep their rules.
+      S = setup(false);
+      clear(S, a); Sim.capture(a, country);
+      if (S.prov[a].occ) return 'Besatzung trotz Schalter aus';
+      const old = JSON.parse(JSON.stringify(S)); delete old.ocp; old.v = 8;
+      const mig = Saves.migrate({ state: old, keys: Saves.provKeys() });
+      if (!mig || !mig.ocp || mig.ocp.on || mig.v !== Saves.VERSION) return 'alter Spielstand falsch übernommen';
+      return null;
+    } catch (e) { return (e && e.stack) || String(e); }
+  },
+
   // Army control: target strength, refill, leading several armies, merging, standing orders, old saves.
   armyTest() {
     try {
@@ -602,6 +674,9 @@ const SelfTest = {
     const mis = this.missionTest();
     this.log(mis ? 'FEHL Missionen: ' + mis : 'OK   Missionen: Termin, Erobern, Halten, Vernichten, Belohnung, Schalter, alter Spielstand');
     allOk = allOk && !mis;
+    const ocp = this.occupyTest();
+    this.log(ocp ? 'FEHL Besatzung: ' + ocp : 'OK   Besatzung: Einnahmen, Widerstand, Garnison, Eingliederung, Aufstand, Befreiung, KI-Garnison, Schalter, alter Spielstand');
+    allOk = allOk && !ocp;
     this.active = false;
     window.SELFTEST = { ok: allOk, results: this.results };
     this.log(allOk ? 'ERGEBNIS: alles in Ordnung' : 'ERGEBNIS: Probleme gefunden');

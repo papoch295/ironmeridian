@@ -15,7 +15,7 @@ const Sim = {
     for (const u of S.units) if (!u.inside && !(u.air && u.air.st === 'ground')) h.insert(u);
     const half = Math.floor(S.t * 2) !== Math.floor((S.t - dt) * 2);
     const sec = Math.floor(S.t) !== Math.floor(S.t - dt);
-    if (half) { this.visibility(); this.provinces(0.5); }
+    if (half) { this.visibility(); this.provinces(0.5); Occupy.tick(0.5); }
     for (const u of S.units.slice()) if (Game.byId.has(u.id)) this.updateUnit(u, dt);
     this.resolveShots();
     this.resolveMissiles();
@@ -714,6 +714,7 @@ const Sim = {
     pr.def = Math.round(Game.maxDef(pid) * 0.3);
     pr.calm = 0;
     S.side[side].captured++;
+    Occupy.captured(pid, side);
     const vp = PROVINCE_TYPES[Geo.provinces[pid].type].vp;
     if (prev) Game.weary(prev, WEARY.lost * vp);
     Game.weary(side, -WEARY.won * vp);

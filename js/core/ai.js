@@ -142,6 +142,7 @@ const AI = {
     const used = new Set(O.ph === 'wait' ? [] : O.groups.flatMap((g) => g.ids));
     if (A.land && A.land.ids) A.land.ids.forEach((id) => used.add(id));
     this.probe(S, D, A, O, enemy, land, used);
+    this.garrison(S, me, mine, land, used, A, O);
     const free = land.filter((u) => !u.ord || u.ord.ai === 'wave-done');
     for (const th of threatened.slice(0, 4)) {
       const p = Geo.provinces[th.pid];
@@ -156,6 +157,42 @@ const AI = {
     if (O.ph === 'wait') this.front(S, me, mine, enemy, land.filter((u) => !u.ord && !used.has(u.id)), A);
     // Units that arrived but the province still stands: push into the city center.
     for (const u of land) if (u.ord && u.ord.ai === 'wave' && !u.path && !u.tgt) u.ord.ai = 'wave-done';
+  },
+
+  // Occupation (#45): every occupied province gets a garrison of OCCUPY.need points (at most two units, infantry
+  // first) from the free troops nearby, or else one unit of a running offensive that stands close to it. The garrison
+  // stays (A.gar: province → unit ids) until the province is integrated or lost.
+  garrison(S, me, mine, land, used, A, O) {
+    if (!Occupy.on()) return;
+    const G = (A.gar = A.gar || {}), pts = (u) => (UNIT_TYPES[u.t].cls === 'soft' ? 2 : 1), taken = new Set();
+    for (const pid in G) if (!S.prov[pid].occ || S.prov[pid].o !== me) delete G[pid]; else G[pid].forEach((id) => taken.add(id));
+    for (const pid of mine) {
+      if (!S.prov[pid].occ) continue;
+      const p = Geo.provinces[pid];
+      const us = (G[pid] || []).map((id) => Game.unit(id)).filter((u) => u && u.s === me && !u.inside);
+      let g = us.reduce((s, u) => s + pts(u), 0);
+      if (g < OCCUPY.need && us.length < 2) {
+        const near = (u) => U.dist2(u.x, u.y, p.x, p.y);
+        const pick = (list, r) => list.filter((u) => !taken.has(u.id) && !u.part && near(u) < r * r).sort((a, b) => pts(b) - pts(a) || near(a) - near(b));
+        let c = pick(land.filter((u) => !used.has(u.id)), 5);
+        // Nobody free: one unit of the offensive that just took the province stays behind.
+        if (!c.length && O.groups) c = pick(land.filter((u) => used.has(u.id) && O.groups.some((gr) => gr.ids.length > 3 && gr.ids.includes(u.id))), 2);
+        while (c.length && g < OCCUPY.need && us.length < 2) {
+          const u = c.shift();
+          if (O.groups) for (const gr of O.groups) gr.ids = gr.ids.filter((id) => id !== u.id);
+          us.push(u); taken.add(u.id); g += pts(u);
+        }
+      }
+      G[pid] = us.map((u) => u.id);
+      for (const u of us) {
+        used.add(u.id);
+        if (U.dist(u.x, u.y, p.x, p.y) > OCCUPY.r * 0.6 && (!u.ord || u.ord.ai !== 'gar')) {
+          const a = Math.random() * Math.PI * 2;
+          Game.order([u], { k: 'move', x: p.x + Math.cos(a) * 0.15, y: p.y + Math.sin(a) * 0.15 });
+          if (u.ord) u.ord.ai = 'gar';
+        }
+      }
+    }
   },
 
   // Scouting raids between offensives keep the front alive without a swarm: every D.probe seconds one reconnaissance

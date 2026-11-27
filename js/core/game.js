@@ -33,10 +33,10 @@ const Game = {
   // Every country is its own faction (owner key = country code) with its own economy and AI. Alliances (blocs)
   // form teams; wars are fought between teams. mode 'bloc': the player's bloc against one enemy bloc, everybody
   // else neutral. mode 'ffa': all blocs at war with each other (countries outside a bloc stay neutral).
-  newGame({ country, mode = 'bloc', enemyBloc, difficulty, seed, escalation = true, events = true, missions = true }) {
+  newGame({ country, mode = 'bloc', enemyBloc, difficulty, seed, escalation = true, events = true, missions = true, occupation = true }) {
     const pBloc = blocOf(country);
     const S = {
-      v: 8 /* = Saves.VERSION */, seed: seed || (Math.random() * 1e9) | 0, t: 0, speed: 1, paused: false, diff: difficulty,
+      v: 9 /* = Saves.VERSION */, seed: seed || (Math.random() * 1e9) | 0, t: 0, speed: 1, paused: false, diff: difficulty,
       mode, player: country, pBloc: pBloc ? pBloc.id : null, eBloc: mode === 'bloc' ? enemyBloc : null, nid: 1,
       side: {}, team: {}, war: {}, prov: [], units: [], shots: [], missiles: [], fallout: [], ai: {}, over: null, vp: null,
       // Escalation: on/off, earliest time of the next one, joins so far per leading team, pending entry { k, vs, t, need, x, y }.
@@ -45,6 +45,8 @@ const Game = {
       ev: { on: !!events, next: {}, last: {}, pend: null },
       // Missions: on/off, the running one, time of the next, last kind, missions ended and won.
       mis: { on: !!missions, cur: null, next: MISSIONS.first, last: null, n: 0, ok: 0 },
+      // Occupation and resistance (#45): on/off; the state of every occupied province lives in pr.occ.
+      ocp: { on: !!occupation },
     };
     for (const c of Geo.countries) {
       if (!c.provinces.length) continue;
@@ -376,7 +378,7 @@ const Game = {
     S.prov.forEach((pr, pid) => {
       if (!pr.o || Sim.inFallout(Geo.provinces[pid]) || pr.strike > S.t) return;
       const inc = all[pr.o] || (all[pr.o] = { m: 0, i: 0, o: 0 });
-      const T = PROVINCE_TYPES[Geo.provinces[pid].type], k = pr.lvl * (pr.cap && pr.cap.s !== pr.o ? 0.5 : 1);
+      const T = PROVINCE_TYPES[Geo.provinces[pid].type], k = pr.lvl * (pr.cap && pr.cap.s !== pr.o ? 0.5 : 1) * Occupy.incK(pr);
       inc.m += T.m * k; inc.i += T.i * k; inc.o += T.o * k;
     });
     for (const sd in all) {
@@ -391,6 +393,7 @@ const Game = {
   upkeepAll() {
     const all = {};
     for (const u of this.state.units) {
+      if (u.part) continue; // partisans live off the land
       const c = UNIT_TYPES[u.t].cost, k = all[u.s] || (all[u.s] = { m: 0, o: 0 });
       k.m += c.m * UPKEEP.m; k.o += c.o * UPKEEP.o;
     }
@@ -467,7 +470,7 @@ const Game = {
       cap[pr.o] = (cap[pr.o] || CMD.base) + pr.lvl * (CMD.per[Geo.provinces[pid].type] || 1);
       for (const q of pr.q) if (q.kind === 'unit') used[pr.o] = (used[pr.o] || 0) + this.cmdW(q.key) * (q.n || 1);
     });
-    for (const u of S.units) used[u.s] = (used[u.s] || 0) + this.cmdW(u.t);
+    for (const u of S.units) if (!u.part) used[u.s] = (used[u.s] || 0) + this.cmdW(u.t);
     for (const k in cap) cap[k] = Math.floor(cap[k] * this.eK(k, 'cmd'));
     return (this._cmd = { t: S.t, S, cap, used });
   },

@@ -883,6 +883,26 @@ const UI = {
         this.renderObjectives();
       } else if (Game.allied(k, S.player)) this.log(t('evCtrAlly', countryName(Geo.byKey[k]), pName(pid)), 'good', x, y);
     });
+    // Occupation (#45): unrest and uprisings in the player's provinces are loud, uprisings for the player's side good news.
+    Game.on('unrest', ({ pid, side }) => {
+      if (side !== me()) return;
+      const p = Geo.provinces[pid], msg = t('evUnrest', pName(pid));
+      this.toast(msg, 'warn'); this.log(msg, 'warn', p.x, p.y); Render.ping(p.x, p.y, 'attack');
+    });
+    Game.on('uprising', ({ pid, side, home, n }) => {
+      const p = Geo.provinces[pid];
+      Render.dirty = true;
+      if (side === me()) { const msg = t('evUprising', pName(pid), n); this.toast(msg, 'bad'); this.log(msg, 'bad', p.x, p.y); Sfx.play('alert'); Render.ping(p.x, p.y, 'attack'); }
+      else if (home === me()) { const msg = t('evUprisingUs', pName(pid), n); this.toast(msg, 'good'); this.log(msg, 'good', p.x, p.y); }
+      else if (Game.allied(side, me())) this.log(t('evUprising', pName(pid), n), 'warn', p.x, p.y);
+      else if (Game.allied(home, me())) this.log(t('evUprisingFoe', countryName(Geo.byKey[side]), pName(pid)), 'good', p.x, p.y);
+      if (Render.selProv === pid) Panels.show();
+    });
+    Game.on('integrated', ({ pid, side }) => {
+      if (side !== me()) return;
+      const p = Geo.provinces[pid];
+      this.log(t('evIntegrated', pName(pid)), 'good', p.x, p.y); Render.dirty = true;
+    });
     Game.on('missionNew', (C) => {
       const p = C.pid != null ? Geo.provinces[C.pid] : null, msg = t('evMisNew', this.missionText(C), Math.round((C.t - C.t0) / 60));
       this.toast(msg, 'warn'); this.log(msg, 'warn', p ? p.x : undefined, p ? p.y : undefined); Sfx.play('click');
