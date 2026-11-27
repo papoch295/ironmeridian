@@ -17,6 +17,12 @@
   Spieler und KI gleich; jeder Eintritt hebt die Schwelle um 10. Schalter im Setup (Standard an), Stand im Ziele-Fenster.
   Spielstand-Format 5 (ältere Stände laufen ohne Eskalation weiter), Selbsttest um einen Eskalations-Test erweitert.
 
+- **Technologiebaum (#43):** Vier Zweige (Landstreitkräfte, Luftwaffe, Marine, Raketen & Elektronik) mit je fünf Stufen,
+  erforscht im Forschungszentrum mit Geld und Industrie. Jede Stufe stärkt die Einheiten ihres Zweigs (Raketen & Elektronik:
+  Raketenschaden und Sichtweite), Stufe 5 schaltet die Spitzeneinheiten frei (Raketenartillerie, weitreichende Flugabwehr,
+  Tarnkappen-Jäger, Bomber, Träger, Atom-U-Boot, ICBM, Atomwaffen). Die KI forscht nach denselben Regeln. Forschungszentrum
+  günstiger an Geld, teurer an Industrie. Spielstand-Format 10, Selbsttest um einen Technologie-Test erweitert.
+
 - **Besatzung und Widerstand (#45):** Eroberte Provinzen bringen anfangs nur 25 % der Einnahmen und werden in
   10 Minuten eingegliedert, solange eine Garnison im Provinzzentrum steht (Infanterie zählt doppelt). Ohne Garnison
   wächst der Widerstand: Warnung bei 70 %, bei 100 % erheben sich Partisanen des Heimatlands. Gilt auch für die KI,

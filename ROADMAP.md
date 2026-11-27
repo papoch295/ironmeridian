@@ -245,7 +245,7 @@ Vorschläge (bitte bei F3 auswählen):
 
 | # | Mechanik | Wirkung gegen Langeweile | Prio |
 |---|---|---|---|
-| 43 | **Technologiebaum** (z. B. 4 Zweige × 5 Stufen: Panzer, Luft, See, Raketen/Elektronik) | neue Einheiten und Stufen im späten Spiel, langfristige Ziele | P1 |
+| 43 | **Technologiebaum** (z. B. 4 Zweige × 5 Stufen: Panzer, Luft, See, Raketen/Elektronik) – ✔ 27. Nov. (Beta 2) | neue Einheiten und Stufen im späten Spiel, langfristige Ziele | P1 |
 | 44 | **Eskalation:** Weitere Länder treten nach Ereignissen in den Krieg ein (gegen den Stärksten) – ✔ 11. Nov. (Beta 2): ab 12 netto eroberten Siegpunkten, mit Vorwarnung, Schalter im Setup | Neue Gegner, wenn man zu stark wird | P1 |
 | 45 | **Besatzung und Widerstand:** eroberte Provinzen bringen anfangs wenig, Aufstände/Partisanen, Garnison nötig – ✔ 27. Nov. (Beta 2) | Erobern kostet etwas, schnelles Durchrollen wird gebremst | P1 |
 | 46 | **Nachschublinien:** Armeen weit weg von Depots/Häfen verlieren Munition und Kampfkraft | Planung statt Spam, Fronten statt Blobs | P2 |
@@ -451,7 +451,7 @@ Testpartien mit den neuen Einheiten (6 × 120 min, KI gegen KI): stabil; der Kam
 | **Zuerst: Transport** (Notiz 5. Nov.) – ✔ auf Branch `beta2-transport` | Transport mit Flugzeug/Helikopter weiter vereinfachen; bessere UI, um einzelne Flugzeuge/Helikopter zu unterscheiden (voll/leer, welche Truppen an Bord); mehr Kapazität für alle Transporte (Land, Luft, Wasser) | aus Notiz 5. Nov. |
 | Regiment-Steuerung – ✔ 6. Nov. auf Branch `beta2-transport` | Mehrere Armeen gemeinsam führen, Zusammenlegen, Soll-Bestand mit Anzeige der Lücken, Auffrischen, Daueraufträge, Unterhalt-Warnung | Notiz 5. Nov., #71, #72 |
 | Taktik ausbauen – ✔ 7. Nov. auf Branch `beta2-transport` | Kommandolimit, teurere schwere Einheiten, KI-Frontabschnitte, echte Umfassung, Flanken- und Rückenbonus, Städte als Verteidigung | #61–#66 |
-| **Jetzt: Spieltiefe** (seit 11. Nov.) | ✔ **Eskalation** (11. Nov.), ✔ **Kriegsmüdigkeit** (#47) und **Veteranen** (#50), ✔ **Ereignisse** (#49), ✔ **Gegenoffensiven** (#51), ✔ **Missionen** (#48) (12. Nov.), ✔ **Besatzung und Widerstand** (#45) (27. Nov.). Danach in dieser Reihenfolge (Entscheidung 11. Nov.): Technologiebaum (#43), Nachschublinien (#46), zuletzt Automatisierung und Generäle (#53) | #43–#51, #53 |
+| **Jetzt: Spieltiefe** (seit 11. Nov.) | ✔ **Eskalation** (11. Nov.), ✔ **Kriegsmüdigkeit** (#47) und **Veteranen** (#50), ✔ **Ereignisse** (#49), ✔ **Gegenoffensiven** (#51), ✔ **Missionen** (#48) (12. Nov.), ✔ **Besatzung und Widerstand** (#45) und ✔ **Technologiebaum** (#43) (27. Nov.). Danach in dieser Reihenfolge (Entscheidung 11. Nov.): Nachschublinien (#46), zuletzt Automatisierung und Generäle (#53) | #43–#51, #53 |
 | Diplomatie & Spionage | Krieg/Frieden/Bündnis, Spionage deckt KI-Angriffsmuster auf, Geheimdienstzentrale | #54, #16, 3.2 |
 | Optik | Luftfahrzeuge, Schiffe und Infanterie im Referenzstil, Gefechtseffekte, Menüs | #32, #33, #35 |
 | Bedienung | strategische Übersicht (Frontlinien, Armeepfeile), Ereignis-Meldungen, ausführliches Tutorial (Armee-Befehle sind in Beta 1 als #68 enthalten) | #22, #23, #25, #29–#31 |
@@ -514,6 +514,21 @@ Fortschrittsbogen und Warndreieck auf der Karte. Alte Spielstände ohne Besatzun
 untätiger Spieler (Deutschland gegen Eurasien, Normal, 40 min, zwei Seeds): das eigene Bündnis hält 19–20 statt 15–17
 Provinzen, weil KI-Truppen als Garnison gebunden sind; Aufstände gegen die KI kamen nicht vor. Selbsttest um einen
 eigenen Block erweitert, ohne Fehler.
+
+**Nachtrag 27. Nov. (Technologiebaum):** `js/core/tech.js`, Werte in `TECH` (`units.js`), KI-Forschung in `AI.research`.
+Entscheidung 27. Nov.: Forschung kostet Geld und Industrie im Forschungszentrum, jede Stufe bringt einen Bonus, die letzte
+Stufe schaltet vorhandene Spitzeneinheiten frei, 4 Zweige × 5 Stufen, die KI forscht nach denselben Regeln. Zweige:
+Landstreitkräfte, Luftwaffe, Marine (je +4 % Feuerkraft und −3 % erlittener Schaden je Stufe für ihre Einheiten) sowie
+Raketen & Elektronik (+8 % Raketenschaden, +4 % Sichtweite aller Einheiten je Stufe). Stufe 5 schaltet frei:
+Raketenartillerie (lang) und weitreichende Flugabwehr, Tarnkappen-Jäger und Bomber, Träger und Atom-U-Boot, ICBM und
+Atomwaffen (Startarmeen behalten ihre). Stufe L kostet 150 + 100 × L Geld und 300 + 200 × L Industrie und dauert
+(120 + 45 × L) s × 0,7, im ausgebauten Zentrum 20 % bzw. 40 % schneller. Jedes Zentrum forscht eine Stufe zur Zeit (eigener
+Platz, blockiert die Produktion nicht), ein Zweig nur in einem Zentrum. Das Forschungszentrum kostet jetzt 1200 Geld und
+2000 Industrie (vorher 2500/1500), weil die KI sonst kaum eines baute; die KI baut es auf allen Stufen. Anzeige: Tab
+„Forschung“ mit Karten je Zweig, Sperrhinweis auf gesperrten Einheiten, Abschnitt „Technologie“ im Zielfenster (eigene
+Stufe / höchste Feindstufe). Messung untätiger Spieler (Deutschland gegen Eurasien, 40 min): Russland erreicht auf Leicht
+2/2/1/1, auf Normal 4/3/1/1, auf Schwer 5/5/3/5; kleine Länder forschen kaum. Eigenes Bündnis hält 16–18 (Normal), 21 (Leicht),
+19 (Schwer) Provinzen. Spielstand-Format 10 (alte Stände starten bei Stufe 0). Selbsttest um einen eigenen Block erweitert.
 
 ---
 

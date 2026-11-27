@@ -158,7 +158,7 @@ const BUILDINGS = {
   silo:     { max: 3, m: 1500, i: 800, t: 45, icon: 'R', de: 'Raketenbasis', en: 'Missile Base' },
   radar:    { max: 3, m: 400, i: 200, t: 20, icon: 'D', de: 'Radarstation', en: 'Radar Station', noRecruit: 1 },
   aad:      { max: 3, m: 700, i: 350, t: 25, icon: 'L', de: 'Flugabwehrstellung', en: 'Air Defense Site', noRecruit: 1 },
-  lab:      { max: 3, m: 2500, i: 1500, t: 60, icon: 'N', de: 'Forschungszentrum', en: 'Research Facility' },
+  lab:      { max: 3, m: 1200, i: 2000, t: 60, icon: 'N', de: 'Forschungszentrum', en: 'Research Facility' },
 };
 // Short labels for the recruitment tabs.
 const BUILDING_TABS = { barracks: ['Kaserne', 'Barracks'], factory: ['Werk', 'Factory'], airfield: ['Flugplatz', 'Airfield'], shipyard: ['Werft', 'Shipyard'], silo: ['Raketen', 'Missiles'], lab: ['Forschung', 'Research'] };
@@ -229,6 +229,15 @@ const MISSIONS = { first: 180, pause: 60, reach: 6, threat: 2.5, time: { capture
 // Warning at `warn`; at 100 partisans rise (n[0] / 2 / n[1] infantry by victory points, `hp` of full strength), the
 // resistance drops to `after`. Partisans need no upkeep and do not count against the command limit.
 const OCCUPY = { start: 0.25, time: 600, r: 0.8, need: 2, weak: 0.5, init: 20, rise: 25, capital: 1.5, weakRise: 0.4, fall: 20, warn: 70, after: 30, n: [1, 3], hp: 0.7 };
+
+// Technology tree (Beta 2, #43, js/core/tech.js): four branches with `max` levels each, researched one level at a time in
+// a research facility. Level L costs cost.m[0] + cost.m[1] × L money (industry likewise) and takes t0 + tL × L seconds
+// (× TIME_SCALE), `labK` less per lab level above 1. Every level gives the units of its branch `atk` more firepower and
+// `def` less damage taken; the missile branch gives `msl` more missile damage and `vis` more sight to all units. The last
+// level unlocks the units and weapons in `lock` (starting forces keep theirs).
+const TECH = { max: 5, branches: ['land', 'air', 'sea', 'msl'], cost: { m: [150, 100], i: [300, 200] }, t0: 120, tL: 45, labK: 0.2,
+  atk: 0.04, def: 0.03, msl: 0.08, vis: 0.04,
+  lock: { tbm: 'land', sam2: 'land', sjet: 'air', bomber: 'air', cv: 'sea', ssbn: 'sea', icbm: 'msl', nuke: 'msl' } };
 
 // Events (Beta 2, #49, js/core/events.js): the first one `first` to `first + spread` seconds after a country enters
 // the war, then every `every` to `every + spread` seconds; the player has `answer` seconds before the free answer

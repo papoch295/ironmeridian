@@ -636,7 +636,16 @@ const UI = {
       <div class="stat-line"><span>${U.esc(t('objUnits'))}</span><b>${eu}</b></div>
       <div class="stat-line"><span>${U.esc(t('objYourProv'))}</span><b>${Game.countProv(me)}</b></div>
       <div class="stat-line"><span>${U.esc(t('objYourUnits'))}</span><b>${Game.countUnits(me)}</b></div>
-      <div class="stat-line"><span>${U.esc(t('objAllies'))}</span><b>${allies}</b></div>${this.missionHtml()}${this.ctrHtml()}${this.wearyHtml()}${this.eventsHtml()}${this.escHtml()}`;
+      <div class="stat-line"><span>${U.esc(t('objAllies'))}</span><b>${allies}</b></div>${this.missionHtml()}${this.ctrHtml()}${this.wearyHtml()}${this.techHtml()}${this.eventsHtml()}${this.escHtml()}`;
+  },
+
+  // Technology in the objectives window: own level per branch against the highest level of any enemy at war.
+  techHtml() {
+    const S = Game.state, me = S.player, foes = Object.keys(S.side).filter((k) => Game.act[k] && Game.isFoe(k) && Game.countProv(k));
+    return `<h3 class="obj-sub">${U.esc(t('techTitle'))}</h3>` + TECH.branches.map((b) => {
+      const own = Tech.lvl(me, b), foe = foes.reduce((m, k) => Math.max(m, Tech.lvl(k, b)), 0);
+      return `<div class="stat-line"><span>${U.esc(t('techB_' + b))}</span><b class="${foe > own ? 'neg' : ''}">${own} / ${foe}</b></div>`;
+    }).join('') + `<p class="desc small">${U.esc(t('objTechD'))}</p>`;
   },
 
   // War weariness in the objectives window: own value and the power-weighted average of the hostile countries at war.
@@ -897,6 +906,16 @@ const UI = {
       else if (Game.allied(side, me())) this.log(t('evUprising', pName(pid), n), 'warn', p.x, p.y);
       else if (Game.allied(home, me())) this.log(t('evUprisingFoe', countryName(Geo.byKey[side]), pName(pid)), 'good', p.x, p.y);
       if (Render.selProv === pid) Panels.show();
+    });
+    // Technology (#43): finished research of the player; the last level names what it unlocks.
+    Game.on('tech', ({ side, b, lvl, pid }) => {
+      if (side !== me()) return;
+      const p = Geo.provinces[pid], nm = t('techB_' + b);
+      const un = lvl >= TECH.max ? Tech.unlocks(b).map((k) => (UNIT_TYPES[k] ? unitName(k) : k === 'nuke' ? L(NUKE) : L(MISSILES[k]))).join(', ') : '';
+      const msg = un ? t('evTechUnlock', nm, lvl, un) : t('evTech', nm, lvl);
+      this.toast(msg, 'good'); this.log(msg, 'good', p.x, p.y); Sfx.play('build');
+      if (Render.selProv === pid) Panels.show();
+      this.renderObjectives();
     });
     Game.on('integrated', ({ pid, side }) => {
       if (side !== me()) return;
