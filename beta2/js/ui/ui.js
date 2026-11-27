@@ -297,6 +297,7 @@ const UI = {
       else if (p && Game.hostile(Game.me(), Game.state.prov[p.id].o)) { x = p.x; y = p.y; pid = p.id; }
       else if (site !== null) { x = p.x; y = p.y; }
     }
+    Generals.pause(aks.flatMap((k) => this.armyIds(k).map((id) => Game.unit(id)).filter(Boolean)));
     // Several armies get the same task side by side instead of piling onto one point.
     aks.forEach((ak, i) => {
       const a = this.groups()[ak];
@@ -319,13 +320,18 @@ const UI = {
   },
   ARMY_GAP: 0.3,
   clearTasks(units) {
+    Generals.pause(units);
     const G = this.groups();
     for (const k in G) if (G[k].task && units.some((u) => G[k].ids.includes(u.id))) { G[k].task = null; this.groupSig = ''; }
   },
+  // Rank title and name of a general.
+  genName(g) { return t('genRank' + g.rk) + ' ' + g.name; },
   // Short status of an army for the army bar and the panel.
   armyState(a, us) {
     const S = Game.state, g = a.task;
-    if (g && g.ph !== 'done') return t('ph_' + (g.k === 'hold' && g.ph === 'hold' ? 'dig' : g.ph));
+    if (a.auto && Game.state.t < (a.autoP || 0)) return t('autoPaused');
+    if (g && g.ph !== 'done') return (a.auto ? t('auto_' + a.auto) + ': ' : '') + t('ph_' + (g.k === 'hold' && g.ph === 'hold' ? 'dig' : g.ph));
+    if (a.auto) return t('auto_' + a.auto);
     const fight = us.some((u) => S.t - u.lastHit < 3 || S.t - (u.lf || -99) < 3);
     if (fight) return t('armyFight');
     if (us.some((u) => u.path || (u.ord && u.ord.k !== 'rtb'))) return t('armyMoving');
@@ -636,7 +642,15 @@ const UI = {
       <div class="stat-line"><span>${U.esc(t('objUnits'))}</span><b>${eu}</b></div>
       <div class="stat-line"><span>${U.esc(t('objYourProv'))}</span><b>${Game.countProv(me)}</b></div>
       <div class="stat-line"><span>${U.esc(t('objYourUnits'))}</span><b>${Game.countUnits(me)}</b></div>
-      <div class="stat-line"><span>${U.esc(t('objAllies'))}</span><b>${allies}</b></div>${this.missionHtml()}${this.ctrHtml()}${this.wearyHtml()}${this.techHtml()}${this.eventsHtml()}${this.escHtml()}`;
+      <div class="stat-line"><span>${U.esc(t('objAllies'))}</span><b>${allies}</b></div>${this.missionHtml()}${this.ctrHtml()}${this.wearyHtml()}${this.techHtml()}${this.genHtml()}${this.eventsHtml()}${this.escHtml()}`;
+  },
+
+  // Generals in the objectives window: the player's and those of the enemies at war.
+  genHtml() {
+    const S = Game.state, gs = Object.values(S.gens || {}), mine = gs.filter((g) => g.s === S.player), foe = gs.filter((g) => Game.isFoe(g.s) && Game.act[g.s]);
+    if (!mine.length && !foe.length) return '';
+    const row = (g, who) => `<div class="stat-line"><span>${U.esc(this.genName(g))} <span class="muted small">${U.esc(who)}</span></span><b class="small">${U.esc(t('genT_' + g.tr))}</b></div>`;
+    return `<h3 class="obj-sub">${U.esc(t('generals'))}</h3>` + mine.map((g) => row(g, t('army') + ' ' + g.army)).join('') + foe.map((g) => row(g, countryName(Geo.byKey[g.s]))).join('');
   },
 
   // Technology in the objectives window: own level per branch against the highest level of any enemy at war.
@@ -907,6 +921,15 @@ const UI = {
       else if (Game.allied(home, me())) this.log(t('evUprisingFoe', countryName(Geo.byKey[side]), pName(pid)), 'good', p.x, p.y);
       if (Render.selProv === pid) Panels.show();
     });
+    // Generals (#53): appointment, promotion, loss and automatic orders of the player's armies; enemy promotions quietly.
+    Game.on('genAppointed', ({ g, k }) => { this.log(t('evGenNew', this.genName(g), k), 'good'); this.groupSig = ''; });
+    Game.on('genPromoted', ({ g }) => {
+      if (g.s === me()) { const m = t('evGenPromoted', this.genName(g)); this.toast(m, 'good'); this.log(m, 'good'); }
+      else if (Game.isFoe(g.s)) this.log(t('evGenFoePromoted', this.genName(g), countryName(Geo.byKey[g.s])), 'warn');
+    });
+    Game.on('genLost', ({ g, k }) => { const m = t('evGenLost', this.genName(g), k); this.toast(m, 'bad'); this.log(m, 'bad'); this.groupSig = ''; });
+    Game.on('genOrder', ({ k, kind, x, y }) => { if (kind !== 'hold') this.log(t('evGenOrder_' + kind, k), 'info', x, y); this.groupSig = ''; });
+    Game.on('genPaused', ({ k }) => { if (!(this._gpT && this._gpT[k] > Game.state.t)) { (this._gpT = this._gpT || {})[k] = Game.state.t + 20; this.log(t('evGenPaused', k, GENERAL.pause), 'info'); } });
     // Supply lines (#46): the player hears when an army (or loose units) lose supply, at most every 30 s per army.
     Game.on('supplyLost', (us) => {
       const S = Game.state, G = this.groups(), seen = new Set();
@@ -1102,6 +1125,8 @@ const UI = {
       a.ids.push(...moved.map((u) => u.id));
       for (const ty in b.plan || {}) Tactics.planAdd(a, ty, b.plan[ty]);
       for (const pr of Game.state.prov) if (pr.o === Game.me()) for (const q of pr.q) if (q.g === k) q.g = into;
+      // Generals (#53): the merged army keeps its own general, otherwise it takes over the other one.
+      if (b.gen != null) { if (a.gen == null && Generals.get(b.gen)) { a.gen = b.gen; Generals.get(b.gen).army = into; } else delete (Game.state.gens || {})[b.gen]; }
       delete G[k];
       // The newcomers drive to the army they now belong to.
       const land = moved.filter((u) => !u.inside && UNIT_TYPES[u.t].dom === 'land');

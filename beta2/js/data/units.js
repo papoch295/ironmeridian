@@ -241,9 +241,19 @@ const TECH = { max: 5, branches: ['land', 'air', 'sea', 'msl'], cost: { m: [150,
 
 // Supply lines (Beta 2, #46, js/core/supply.js): capitals and ports feed a network over the connected provinces of a team.
 // Ground units within `r` of a networked province (about 1.5 provinces) or within `truck` of a supplied supply truck are
-// supplied; the network is rebuilt every `every` seconds. Cut off, firepower sinks over `fade` seconds by up to `loss`
+// supplied (neighbouring province centres are about 3.6 apart in Europe); the network is rebuilt every `every` seconds. Cut off, firepower sinks over `fade` seconds by up to `loss`
 // (no ammunition, no healing); with supply again it recovers `rec` times as fast.
-const SUPPLY = { r: 2.7, truck: 1.5, every: 2, fade: 180, loss: 0.4, rec: 4 };
+const SUPPLY = { r: 5, truck: 2.5, every: 2, fade: 180, loss: 0.4, rec: 4 };
+
+// Generals (Beta 2, #53, js/core/generals.js): appointing one costs `cost` × (generals already serving + 1) money, at most
+// 1 + victory points / `perVp` at a time. Traits (bonus at rank 0, × (1 + `rankK` × rank)): veh = firepower of vehicles,
+// inf = firepower of infantry, arty = firepower of indirect fire, def = less damage taken, sup = longer supply reach,
+// spd = speed. Ranks at `xp` thousand destroyed enemy value. AI countries of at least `aiPow` power get one (Hard: two).
+// Automation: decisions every `think` s, own orders pause it for `pause` s; 'def' reacts to enemies within `defR` of its
+// sector; 'atk' attacks provinces within `atkR` where its value beats the defence × `sup`, rests `rest` s after a failed
+// attack and holds below `minHp` of its health.
+const GENERAL = { cost: 1500, perVp: 15, rankK: 0.5, xp: [4, 10, 20], aiPow: 4, think: 3, pause: 60, rest: 45, defR: 2.5, atkR: 5, sup: 1.3, minHp: 0.5,
+  traits: { tank: { veh: 0.1 }, inf: { inf: 0.12 }, arty: { arty: 0.15 }, def: { def: 0.1 }, log: { sup: 0.5 }, fast: { spd: 0.1 } } };
 
 // Events (Beta 2, #49, js/core/events.js): the first one `first` to `first + spread` seconds after a country enters
 // the war, then every `every` to `every + spread` seconds; the player has `answer` seconds before the free answer

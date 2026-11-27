@@ -85,7 +85,7 @@ const Supply = {
     if (!on) return !Game.act[u.s]; // a team without any province: only countries at peace count as supplied
     const p = Geo.provinceAt(u.x, u.y);
     if (p && on[p.id]) return true;
-    if (this.reach(tm, u.x, u.y, SUPPLY.r)) return true;
+    if (this.reach(tm, u.x, u.y, SUPPLY.r * Generals.supR(u))) return true;
     if (trucks) for (const k of this.trucks[tm] || []) if (U.dist2(k.x, k.y, u.x, u.y) <= SUPPLY.truck * SUPPLY.truck) return true;
     return false;
   },
