@@ -24,7 +24,7 @@ const UI = {
     $('#btnPause').onclick = () => this.togglePause();
     $$('#speedSeg button').forEach((b) => (b.onclick = () => this.setSpeed(+b.dataset.speed)));
     $('#btnMenu').onclick = () => Screens.pauseMenu();
-    $$('#quick button').forEach((b) => { b.innerHTML = ICON['q' + b.dataset.q] + '<span>' + U.esc(t('q' + b.dataset.q[0].toUpperCase() + b.dataset.q.slice(1))) + '</span>'; b.onclick = () => { Sfx.play('click'); const q = b.dataset.q; if (q === 'air' || q === 'msl') Panels.toggleSpecial(q); else this.quickSelect(q); }; });
+    $$('#quick button').forEach((b) => { b.innerHTML = ICON['q' + b.dataset.q] + '<span>' + U.esc(t('q' + b.dataset.q[0].toUpperCase() + b.dataset.q.slice(1))) + '</span>'; b.onclick = () => { Sfx.play('click'); const q = b.dataset.q; if (q === 'air' || q === 'msl' || q === 'ovw') Panels.toggleSpecial(q); else this.quickSelect(q); }; });
     // Tap selects an army. Shift/Ctrl+click, right click or a long press adds it to the armies being led together.
     $('#groups').addEventListener('click', (e) => {
       const b = e.target.closest('button');
