@@ -99,8 +99,8 @@ Bitte bestätigen oder ändern (Frage F1):
 ### 2.4 Bedienung und Übersicht
 | # | Funktion | Prio | Aufwand |
 |---|---|---|---|
-| 22 | **Strategische Übersicht:** Frontlinien, Armeepfeile, Liste aller Armeen und Produktionen | P1 | M |
-| 23 | **Ereignis-Meldungen** mit Klick zum Ort (Angriff, Provinz verloren, Einheit fertig) | P1 | S |
+| 22 | **Strategische Übersicht:** Frontlinien, Armeepfeile, Liste aller Armeen und Produktionen – ✔ 2. Dez. (Beta 2) | P1 | M |
+| 23 | **Ereignis-Meldungen** mit Klick zum Ort (Angriff, Provinz verloren, Einheit fertig) – ✔ (Meldungsliste mit Sprung zum Ort, gebündelt seit #73) | P1 | S |
 | 24 | Armee-Befehle: Verteidigen, Front halten, Patrouille, Rückzug bei X % Verlusten, Sammelpunkt je Institution | P2 | M |
 | 25 | Wiederholte Produktion (Schleife) und Produktionsvorlagen – ✔ Vorlagen über Kampfgruppen-Vorlagen (2. Nov.), Schleife über Daueraufträge (6. Nov., Beta 2) | P2 | S |
 | 26 | Obere Leiste im Hochformat zu breit (Menü-Knopf abgeschnitten) – Fehler – ✔ 2. Nov. (Beta 1) | P1 | S |
@@ -454,7 +454,7 @@ Testpartien mit den neuen Einheiten (6 × 120 min, KI gegen KI): stabil; der Kam
 | **Spieltiefe** (11.–27. Nov.) – ✔ abgeschlossen | ✔ **Eskalation** (11. Nov.), ✔ **Kriegsmüdigkeit** (#47) und **Veteranen** (#50), ✔ **Ereignisse** (#49), ✔ **Gegenoffensiven** (#51), ✔ **Missionen** (#48) (12. Nov.), ✔ **Besatzung und Widerstand** (#45), ✔ **Technologiebaum** (#43), ✔ **Nachschublinien** (#46) und ✔ **Automatisierung und Generäle** (#53) (27. Nov.) | #43–#51, #53 |
 | Diplomatie & Spionage – ✔ 27. Nov. | Krieg/Frieden/Bündnis, Spionage deckt KI-Angriffsmuster auf, Geheimdienstzentrale | #54, #16, 3.2 |
 | Optik | Luftfahrzeuge, Schiffe und Infanterie im Referenzstil, Gefechtseffekte, Menüs | #32, #33, #35 |
-| Bedienung | strategische Übersicht (Frontlinien, Armeepfeile), Ereignis-Meldungen, ausführliches Tutorial (Armee-Befehle sind in Beta 1 als #68 enthalten) | #22, #23, #25, #29–#31 |
+| Bedienung – begonnen 2. Dez. | ✔ strategische Übersicht (Frontlinien, Armeepfeile, Lagebild), ✔ Ereignis-Meldungen, ausführliches Tutorial (Armee-Befehle sind in Beta 1 als #68 enthalten) | #22, #23, #25, #29–#31 |
 | Notiz 5. Nov. – begonnen | **Einheitenmodelle** realistischer, aber im WC4-Stil, nach Referenzbildern. ✔ 10 Modelle (5. Nov.): Bradley, Abrams, Apache, Reaper, Spezialkräfte, T-90M, BMP-3, Ka-52M, Orion, Spetsnaz; die übrigen Einheiten sind offen | aus Notiz 5. Nov., #32 |
 | Notiz 5. Nov. – Taktik | Gameplay taktischer: Einheiten müssen ihrer Beschreibung gerecht werden; klare Aufgabenverteilung und Trennung der Rollen | aus Notiz 5. Nov., ergänzt 2.9 |
 | Notiz 5. Nov. – Inhalt | Neue Einheiten + Gebäude | aus Notiz 5. Nov., Abschnitt 3 |
@@ -581,6 +581,17 @@ Tab „Geheimdienst“, Abschnitt „Diplomatie“ im Zielfenster, Endbildschirm
 Eurasien, Normal, 40 min, untätiger Spieler): die Friedensbereitschaft Eurasiens sinkt von 0 auf −0,25 (sie gewinnt) –
 richtig so; im Weltkrieg (30 min) schloss kein KI-Bündnis Frieden, der Weltkrieg verläuft also nicht im Sand.
 Spielstand-Format 12 (alte Stände bekommen Startbeziehungen). Selbsttest um einen eigenen Block erweitert, ohne Fehler.
+
+**Nachtrag 2. Dez. (Strategische Übersicht, #22):** Darstellung in `js/render/renderer.js` (`STRAT_Z`, `drawFront`,
+`drawArmyArrows`, Armee-Symbole in `buildClusters`), Lagebild in `js/ui/panels.js` (`ovwHtml`). Entscheidung 2. Dez.: erscheint
+beim Herauszoomen (Zoom unter 12; Spielbeginn 16), kein eigener Schalter. Frontlinie: wo Provinzen des eigenen Bündnisses an
+Provinzen eines Feindes grenzen, ein blaues und ein rotes Band genau auf der Grenze (die Provinzen der anderen Seite werden mit
+doppelter Breite nachgezogen und auf die eigene Seite beschnitten; nur beim Neuzeichnen der Karte). Jede eigene Armee wird ein
+Symbol in der Mitte ihrer Bodentruppen mit großer Nummer (Antippen wählt die ganze Armee); lose Einheiten werden gröber
+zusammengefasst. Marschpfeil, sobald mindestens 30 % der Armee ein Ziel haben: blau Marsch, rot Angriff. Schnellleiste
+„Lage“: Armeen (Zustand, Provinz, Einheiten + in Produktion, General, Zustandsbalken) sowie Produktion und Forschung je Provinz
+mit Fortschritt; „Lagekarte zeigen“ zoomt über die eigenen Armeen heraus. Geprüft am PC, 812×375 und 390×844 ohne
+Konsolenfehler; Selbsttest ohne Fehler. Kein neues Spielstand-Format.
 
 ---
 

@@ -36,6 +36,7 @@ const ICON = {
   qair: svg('<path d="M21 12l-8-2-3-7H8l1 7-4 1-2-2H2l1 3-1 3h1l2-2 4 1-1 7h2l3-7 8-2z"/>'),
   qsea: svg('<path d="M3 15h18l-3 4H6zM7 15V9h7l2 6M10 9V5"/>'),
   qmsl: svg('<path d="M12 2c2 2 3 5 3 9v6H9v-6c0-4 1-7 3-9zM9 14l-3 4h3M15 14l3 4h-3M10 20h4"/>'),
+  qovw: svg('<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/>'),
   qidle: svg('<path d="M6 3h12M6 21h12M7 3c0 5 10 5 10 9s-10 4-10 9M17 3c0 5-10 5-10 9s10 4 10 9"/>'),
   globe: svg('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/>'),
 };

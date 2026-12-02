@@ -143,6 +143,7 @@ const Render = {
       ctx.strokeStyle = edge[side]; ctx.lineWidth = 1.3 * px;
       ctx.stroke(co.path);
     }
+    if (S && this.strat()) this.drawFront(ctx, vb, px);
     if (this.selProv !== null && S) {
       const p = Geo.provinces[this.selProv];
       ctx.save(); ctx.clip(Geo.countries[p.country].path);
@@ -158,6 +159,40 @@ const Render = {
     this.layerKey = this.camKey();
     this.layerCam = { x: c.x, y: c.y, z: c.z, w: this.w, h: this.h };
     this.dirty = false;
+  },
+
+  // Strategic view (#22): zoomed out below STRAT_Z the map shows front lines, every own army as one marker and the
+  // armies' movement arrows instead of single unit stacks.
+  STRAT_Z: 12,
+  strat() { return !!Game.state && this.cam.z < this.STRAT_Z; },
+
+  // Front lines (#22): where land of the player's alliance borders land of a hostile faction, a two-coloured band runs
+  // along the shared border – blue on our side, red on theirs. Province paths lie exactly inside their country and
+  // share their edges, so stroking the other side's provinces with double width, clipped to one side's provinces,
+  // leaves a band that follows the real border and nothing else.
+  drawFront(ctx, vb, px) {
+    const S = Game.state, own = new Path2D(), foe = new Path2D(), ownL = [], foeL = [];
+    for (const co of Geo.countries) {
+      if (!this.visible(co.bbox, vb)) continue;
+      for (const pid of co.provinces) {
+        const rk = Game.rk(S.prov[pid].o), p = Geo.provinces[pid];
+        if (rk === 'P' || rk === 'A') { own.addPath(p.path); ownL.push(p.path); }
+        else if (rk === 'E') { foe.addPath(p.path); foeL.push(p.path); }
+      }
+    }
+    if (!ownL.length || !foeL.length) return;
+    // Slightly wider when zoomed far out so the front stays visible on the world map.
+    const w = U.clamp(1.6 + this.cam.z * 0.25, 2, 3.6) * px;
+    const band = (clip, list, col, lw) => {
+      ctx.save(); ctx.clip(clip);
+      ctx.strokeStyle = col; ctx.lineWidth = lw * 2; ctx.lineJoin = 'round';
+      for (const p of list) ctx.stroke(p);
+      ctx.restore();
+    };
+    band(own, foeL, 'rgba(4,8,12,0.75)', w + 1.4 * px);
+    band(foe, ownL, 'rgba(12,4,4,0.75)', w + 1.4 * px);
+    band(own, foeL, COL.P.fill, w);
+    band(foe, ownL, COL.E.fill, w);
   },
 
   // Cached tile of faint noise used as an ocean texture.
@@ -265,6 +300,7 @@ const Render = {
     this.drawRanges(ctx, S);
     this.drawOrders(ctx, S);
     this.drawUnits(ctx, vb, S);
+    this.drawArmyArrows(ctx, S);
     this.drawThreats(ctx, S);
     this.drawFx(ctx, S);
     this.drawMissiles(ctx, S);
@@ -526,9 +562,26 @@ const Render = {
 
   // Units that overlap on screen are merged into one stack (WC4-style) so they stay easy to tap.
   buildClusters(vb, S) {
-    const s = this.unitSize(), cell = s * 1.5, map = new Map(), out = [];
+    const strat = this.strat(), s = this.unitSize(), cell = s * (strat ? 2.2 : 1.5), map = new Map(), out = [];
+    // Strategic view: each own army becomes one marker at the centre of its ground forces (or of all its units).
+    const taken = new Set();
+    this.armyMarks = [];
+    if (strat && S.groups) {
+      for (const k of Object.keys(S.groups).sort()) {
+        const us = UI.armyIds(k).map((id) => Game.unit(id)).filter((u) => !u.inside && !(u.air && u.air.st === 'ground'));
+        if (!us.length) continue;
+        const land = us.filter((u) => UNIT_TYPES[u.t].dom === 'land'), base = land.length ? land : us;
+        const wx = base.reduce((a, u) => a + u.x, 0) / base.length, wy = base.reduce((a, u) => a + u.y, 0) / base.length;
+        if (wx < vb[0] - 3 || wx > vb[2] + 3 || wy < vb[1] - 3 || wy > vb[3] + 3) { us.forEach((u) => taken.add(u.id)); continue; }
+        const [sx, sy] = this.toScreen(wx, wy);
+        const c = { side: S.player, dom: base[0] && UNIT_TYPES[base[0].t].dom, units: us, sx, sy, cx: sx, cy: sy, army: k, wx, wy };
+        c.rep = base.reduce((a, b) => (UNIT_TYPES[b.t].cost.m > UNIT_TYPES[a.t].cost.m ? b : a));
+        us.forEach((u) => taken.add(u.id));
+        this.armyMarks.push(c);
+      }
+    }
     for (const u of S.units) {
-      if (u.inside || (u.air && u.air.st === 'ground')) continue;
+      if (u.inside || (u.air && u.air.st === 'ground') || taken.has(u.id)) continue;
       if (!Sim.sees(S.player, u)) continue;
       if (u.x < vb[0] - 0.5 || u.x > vb[2] + 0.5 || u.y < vb[1] - 0.5 || u.y > vb[3] + 0.5) continue;
       const [sx, sy] = this.toScreen(u.x, u.y);
@@ -549,8 +602,42 @@ const Render = {
     }
     const order = { sea: 0, land: 1, air: 2 };
     out.sort((a, b) => order[a.dom] - order[b.dom]);
+    // Army markers are drawn last (on top) and win taps over loose stacks nearby.
+    out.push(...this.armyMarks);
     this.clusters = out;
     return out;
+  },
+
+  // Strategic view (#22): broad arrow from every moving own army to where it is heading – blue for a move,
+  // red for an attack. Destination = mean end point of the army's units that have a route or an order.
+  drawArmyArrows(ctx, S) {
+    if (!this.armyMarks || !this.armyMarks.length) return;
+    ctx.save(); ctx.lineJoin = 'round';
+    for (const c of this.armyMarks) {
+      let n = 0, x = 0, y = 0, atk = 0;
+      for (const u of c.units) {
+        let ex, ey;
+        if (u.path && u.path.length >= 2) { ex = u.path[u.path.length - 2]; ey = u.path[u.path.length - 1]; }
+        else if (u.ord && u.ord.x !== undefined && u.ord.k !== 'rtb') { ex = u.ord.x; ey = u.ord.y; }
+        else continue;
+        x += ex; y += ey; n++;
+        if (u.ord && (u.ord.k === 'amove' || u.ord.k === 'attack')) atk++;
+      }
+      if (n < Math.max(1, c.units.length * 0.3)) continue;
+      const [bx, by] = this.toScreen(x / n, y / n), ax = c.sx, ay = c.sy;
+      const len = Math.hypot(bx - ax, by - ay);
+      if (len < 34) continue;
+      const ang = Math.atan2(by - ay, bx - ax), cos = Math.cos(ang), sin = Math.sin(ang);
+      // Starts outside the marker; the shaft narrows towards the head (classic map arrow).
+      const st = 22, w0 = 5, w1 = 3.5, hw = 11, hl = 17;
+      const P = (d, o) => [ax + cos * d - sin * o, ay + sin * d + cos * o];
+      const pts = [P(st, -w0), P(len - hl, -w1), P(len - hl, -hw), P(len, 0), P(len - hl, hw), P(len - hl, w1), P(st, w0)];
+      ctx.beginPath(); pts.forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py))); ctx.closePath();
+      const red = atk > n / 2;
+      ctx.fillStyle = red ? 'rgba(238,107,93,0.78)' : 'rgba(111,179,234,0.78)'; ctx.fill();
+      ctx.strokeStyle = red ? 'rgba(42,12,10,0.85)' : 'rgba(11,29,44,0.85)'; ctx.lineWidth = 1.5; ctx.stroke();
+    }
+    ctx.restore();
   },
 
   drawUnits(ctx, vb, S) {
@@ -672,12 +759,13 @@ const Render = {
         }
       }
       // Army number badge.
-      const g = this.groupOf && c.side === S.player ? this.groupOf.get(c.units.find((x) => this.groupOf.has(x.id))?.id) : null;
+      const g = c.army ? c.army : this.groupOf && c.side === S.player ?this.groupOf.get(c.units.find((x) => this.groupOf.has(x.id))?.id) : null;
       if (g) {
-        const gx = sx - s * 0.88, gy = sy - s * 0.62;
-        rr(gx - 7.5, gy - 7.5, 15, 15, 3); ctx.fillStyle = '#e8b54a'; ctx.fill();
-        ctx.strokeStyle = '#1a1205'; ctx.lineWidth = 1; ctx.stroke();
-        ctx.fillStyle = '#1a1205'; ctx.font = '700 10px Bahnschrift, "Segoe UI", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        // Whole-army markers of the strategic view get a larger badge.
+        const gx = sx - s * 0.88, gy = sy - s * 0.62, h = c.army ? 9.5 : 7.5;
+        rr(gx - h, gy - h, h * 2, h * 2, 3); ctx.fillStyle = '#e8b54a'; ctx.fill();
+        ctx.strokeStyle = '#1a1205'; ctx.lineWidth = c.army ? 1.5 : 1; ctx.stroke();
+        ctx.fillStyle = '#1a1205'; ctx.font = `700 ${c.army ? 13 : 10}px Bahnschrift, "Segoe UI", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.fillText(g, gx, gy + 0.5);
       }
       if (c.units.some((x) => x.rout)) { ctx.fillStyle = '#ffd65a'; ctx.font = '700 11px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('!', sx, sy - s * 0.8); }

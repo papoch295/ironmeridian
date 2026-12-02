@@ -17,6 +17,12 @@
   Spieler und KI gleich; jeder Eintritt hebt die Schwelle um 10. Schalter im Setup (Standard an), Stand im Ziele-Fenster.
   Spielstand-Format 5 (ältere Stände laufen ohne Eskalation weiter), Selbsttest um einen Eskalations-Test erweitert.
 
+- **Strategische Übersicht (#22):** Herausgezoomt (Zoom unter 12) zeigt die Karte eine zweifarbige Frontlinie entlang
+  der Grenzen zwischen eigenem Bündnis und Feind, jede eigene Armee als ein Symbol mit großer Nummer und breite
+  Marschpfeile (blau Marsch, rot Angriff). Neuer Knopf „Lage“ in der Schnellleiste: Lagebild mit allen Armeen (Zustand,
+  Ort, Stärke, General) und allen Produktions- und Forschungsaufträgen; Antippen springt hin, „Lagekarte zeigen“ zoomt
+  heraus. Kein neues Spielstand-Format.
+
 - **Diplomatie und Spionage (#54, #16):** Beziehungen zu jedem Land, Frieden anbieten (Status quo, Truppen ziehen ab,
   Waffenruhe; Frieden mit dem letzten Gegner beendet die Partie), neutrale Länder ins Bündnis einladen, Hilfspakete und
   Rüstungshilfe. Die KI bietet selbst Frieden oder Bündnisse an; KI-Bündnisse schließen Frieden, wenn beide erschöpft sind.

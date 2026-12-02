@@ -7,7 +7,7 @@ const Panels = {
   batch: 1,            // how many units one click recruits
   army: null,          // army that recruited units join: null | 'new' | army key
   enemy: null,
-  special: null,       // overview instead of selection/province: null | 'air' | 'msl'
+  special: null,       // overview instead of selection/province: null | 'air' | 'msl' | 'ovw'
   min: false,          // folded to its head
   sig: '',
 
@@ -46,6 +46,11 @@ const Panels = {
       const us = this.airUnits();
       sig = 'A' + us.map((u) => u.id + (u.air ? u.air.st + Math.round(u.air.fuel / (UNIT_TYPES[u.t].fuel || 400) * 10) + (u.air.base ?? '') : '') + (u.ord ? u.ord.k : '') + (u.cas ? 'C' : '') + u.cargo.join(',') + (u.lift ? 'L' : '')).join('|');
       render = () => this.airHtml(us);
+    } else if (this.special === 'ovw') {
+      const G = UI.groups();
+      sig = 'O' + Object.keys(G).sort().map((k) => k + ':' + UI.armyIds(k).length + UI.armyState(G[k], UI.armyIds(k).map((id) => Game.unit(id))) + (G[k].gen ?? '') + Math.round(UI.armyIds(k).reduce((a, id) => { const u = Game.unit(id); return a + u.hp / UNIT_TYPES[u.t].hp; }, 0) * 5)).join('|') +
+        '#' + this.prodList().map((x) => x.pid + ':' + x.pr.q.map((q) => q.key + (q.n || 1)).join(',') + (x.pr.res ? 'r' + x.pr.res.b : '')).join('|') + Math.floor(S.t / 4);
+      render = () => this.ovwHtml();
     } else if (this.special === 'msl') {
       sig = 'M' + ['srbm', 'cruise', 'icbm', 'slbm'].map((k) => UI.missileSources(k).map((s) => s.name + s.n).join()).join('|') + (S.side[S.player].nukes || 0) + (UI.mode === 'missile' && UI.modeData ? UI.modeData.key : '');
       render = () => this.mslHtml();
@@ -77,6 +82,10 @@ const Panels = {
 
   updateProgress() {
     const S = Game.state;
+    if (this.special === 'ovw') {
+      this.el().querySelectorAll('[data-pq]').forEach((b) => { const pr = S.prov[+b.dataset.pq], it = b.dataset.r ? pr.res : pr.q[0]; if (it) b.style.width = (it.t / it.total * 100).toFixed(1) + '%'; });
+      return;
+    }
     if (Render.selProv === null) return;
     const pr = S.prov[Render.selProv];
     this.el().querySelectorAll('[data-spy]').forEach((b) => { if (pr.spy) b.style.width = (pr.spy.t / pr.spy.total * 100).toFixed(1) + '%'; });
@@ -337,6 +346,54 @@ const Panels = {
     return h + '</div></div>';
   },
 
+  // ---------- Strategic overview (#22): every army and everything in production at a glance ----------
+  prodList() {
+    const S = Game.state, me = S.player, out = [];
+    S.prov.forEach((pr, pid) => { if (pr.o === me && (pr.q.length || pr.res)) out.push({ pid, pr }); });
+    return out;
+  },
+  // Zoom out to the strategic view over the player's armies (or the capital when there are none).
+  stratView() {
+    const S = Game.state, us = Object.keys(UI.groups()).flatMap((k) => UI.armyIds(k)).map((id) => Game.unit(id)).filter((u) => !u.inside);
+    let x, y;
+    if (us.length) { x = us.reduce((a, u) => a + u.x, 0) / us.length; y = us.reduce((a, u) => a + u.y, 0) / us.length; }
+    else { const co = Geo.byKey[S.player], cap = co && co.provinces.map((pid) => Geo.provinces[pid]).find((p) => p.type === 'capital'); if (!cap) return; x = cap.x; y = cap.y; }
+    Render.flyTo(x, y, Math.min(Render.cam.z, Render.STRAT_Z * 0.6));
+  },
+  ovwHtml() {
+    const S = Game.state, G = UI.groups(), keys = Object.keys(G).sort(), prod = this.prodList();
+    const pending = {};
+    for (const { pr } of prod) for (const q of pr.q) if (q.g) pending[q.g] = (pending[q.g] || 0) + (q.n || 1);
+    let h = this.head(t('ovwTitle'), U.esc(t('ovwSub', keys.length, prod.length)));
+    h += `<div class="p-body"><div class="btn-row"><button class="btn sm primary" data-act="ovwMap">${U.esc(t('ovwMap'))}</button></div><p class="small muted">${U.esc(t('ovwInfo'))}</p>`;
+    h += `<h3>${U.esc(t('ovwArmies'))}</h3>`;
+    if (!keys.length) h += `<p class="muted small">${U.esc(t('ovwNoArmy'))}</p>`;
+    h += '<div class="alist">';
+    for (const k of keys) {
+      const a = G[k], us = UI.armyIds(k).map((id) => Game.unit(id));
+      const main = us.slice().sort((p, q) => UNIT_TYPES[q.t].cost.m - UNIT_TYPES[p.t].cost.m)[0];
+      const hp = us.length ? us.reduce((s, u) => s + u.hp / UNIT_TYPES[u.t].hp, 0) / us.length : 0;
+      const land = us.filter((u) => !u.inside && UNIT_TYPES[u.t].dom === 'land'), base = land.length ? land : us.filter((u) => !u.inside);
+      const p = base.length ? Geo.provinceAt(base.reduce((s, u) => s + u.x, 0) / base.length, base.reduce((s, u) => s + u.y, 0) / base.length) : null;
+      const gen = Generals.get(a.gen);
+      const sub = [UI.armyState(a, us), p ? provName(p) : null, `${us.length}${pending[k] ? ' +' + pending[k] : ''} ${t('ovwUnits')}`].filter(Boolean).join(' · ');
+      h += `<button class="arow" data-act="ovwArmy" data-k="${k}" ${us.length ? '' : 'disabled'}><b class="army-tag">${U.esc(k)}</b>${main ? `<img src="${UnitIcon.get(main.t)}" alt="">` : ''}<span class="nm">${U.esc(t('army'))} ${U.esc(k)}${gen ? ` · ${U.esc(gen.name)}` : ''}<small>${U.esc(sub)}</small></span><div class="bar ${hp < 0.35 ? 'bad' : hp < 0.7 ? 'warn' : ''}"><i style="width:${Math.round(hp * 100)}%"></i></div></button>`;
+    }
+    h += `</div><h3>${U.esc(t('ovwProd'))}</h3>`;
+    if (!prod.length) h += `<p class="muted small">${U.esc(t('ovwNoProd'))}</p>`;
+    h += '<div class="alist">';
+    const itName = (it) => it.kind === 'unit' ? unitName(it.key) : it.kind === 'msl' ? L(MISSILES[it.key]) : it.kind === 'nuke' ? L(NUKE) : it.kind === 'bld' ? `${L(BUILDINGS[it.key])} ↑` : `${t('upgradeProv')} ↑`;
+    for (const { pid, pr } of prod) {
+      const p = Geo.provinces[pid], it = pr.q[0];
+      if (it) {
+        const more = pr.q.length > 1 ? ' · ' + t('ovwMore', pr.q.length - 1) : '';
+        h += `<button class="arow" data-act="ovwProv" data-k="${pid}">${it.kind === 'unit' ? `<img src="${UnitIcon.get(it.key)}" alt="">` : ''}<span class="nm">${U.esc(provName(p))}<small>${U.esc(itName(it) + ((it.n || 1) > 1 ? ' ×' + it.n : '') + (it.g ? ' → ' + t('army') + ' ' + it.g : '') + more)}</small></span><div class="bar blue"><i data-pq="${pid}" style="width:${(it.t / it.total * 100).toFixed(1)}%"></i></div></button>`;
+      }
+      if (pr.res) h += `<button class="arow" data-act="ovwProv" data-k="${pid}"><span class="nm">${U.esc(provName(p))}<small>${U.esc(t('techNow', t('techB_' + pr.res.b), pr.res.lvl))}</small></span><div class="bar blue"><i data-pq="${pid}" data-r="1" style="width:${(pr.res.t / pr.res.total * 100).toFixed(1)}%"></i></div></button>`;
+    }
+    return h + '</div></div>';
+  },
+
   // ---------- Missile overview ----------
   mslHtml() {
     const S = Game.state, nukes = S.side[S.player].nukes || 0;
@@ -526,6 +583,9 @@ const Panels = {
         if (a === 'close') { UI.deselect(); this.close(); return; }
         if (a === 'fold' || (a === 'unfold' && this.min)) { this.min = !this.min; this.refresh(true); return; }
         if (a === 'unfold') return;
+        if (a === 'ovwArmy') { this.special = null; UI.select(UI.armyIds(k)); UI.centerSelection(); return; }
+        if (a === 'ovwProv') { const p = Geo.provinces[+k]; this.special = null; UI.selectProvince(p.id); Render.flyTo(p.x, p.y, Math.max(Render.cam.z, 14)); return; }
+        if (a === 'ovwMap') { this.stratView(); return; }
         if (a === 'tab') { this.tab = k; this.refresh(true); return; }
         if (a === 'view') { this.view = k; this.refresh(true); return; }
         if (a === 'batch') { this.batch = +k; this.refresh(true); return; }
